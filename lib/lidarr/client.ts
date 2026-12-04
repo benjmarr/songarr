@@ -1,6 +1,13 @@
 import { clearJsonCache, fromJsonCache, invalidateJsonCacheNamespace } from "@/lib/cache/json-cache";
 import { getCoverFallbackImages } from "@/lib/metadata/covers";
-import { isExactTitleMatch, isSameRelease, searchPopularReleases, type PopularRelease } from "@/lib/metadata/popular-releases";
+import {
+  isExactTitleMatch,
+  isSameRelease,
+  normalizeReleaseText,
+  searchPopularArtists,
+  searchPopularReleases,
+  type PopularRelease
+} from "@/lib/metadata/popular-releases";
 
 export type LidarrImage = {
   coverType?: string;
@@ -1878,6 +1885,26 @@ export class LidarrClient {
     return filterArtistSearchResults(sorted, term).map((artist) => this.withTransformedImages(artist));
   }
 
+  private async resolvePopularArtists(names: string[]): Promise<LidarrArtistSearchResult[]> {
+    const resolved = await Promise.all(
+      names.map(async (name) => {
+        const matches = await this.searchArtists(name).catch(() => []);
+        return matches.find((artist) => normalizeReleaseText(artist.artistName) === normalizeReleaseText(name)) ?? null;
+      })
+    );
+    return resolved.filter((artist): artist is LidarrArtistSearchResult => artist !== null);
+  }
+
+  private mergeArtistResults(...collections: LidarrArtistSearchResult[][]): LidarrArtistSearchResult[] {
+    const seen = new Set<string>();
+    return collections.flat().filter((artist) => {
+      const key = artist.foreignArtistId ?? normalizeReleaseText(artist.artistName);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
   private async resolvePopularReleases(releases: PopularRelease[]): Promise<LidarrAlbumSearchResult[]> {
     const resolved = await Promise.all(
       releases.map(async (release) => {
@@ -1906,13 +1933,16 @@ export class LidarrClient {
         const encoded = encodeURIComponent(term);
         const rules = await this.getReleaseFilterRules(metadataProfileId);
 
-        const [artists, albumsRaw, songsRaw, libraryAlbumsRaw, popularReleases] = await Promise.all([
+        const [lookupArtists, albumsRaw, songsRaw, libraryAlbumsRaw, popularReleases, popularArtistNames] = await Promise.all([
           this.searchArtists(term),
           this.tryRequest<unknown[]>(`/api/v1/album/lookup?term=${encoded}`),
           this.tryRequest<unknown[]>(`/api/v1/song/lookup?term=${encoded}`),
           this.getAllAlbums(),
-          searchPopularReleases(term)
+          searchPopularReleases(term),
+          searchPopularArtists(term)
         ]);
+        // Popular artists first: Lidarr's lookup misses "P!nk" for "pink" and lists obscure exact-name bands
+        const artists = this.mergeArtistResults(await this.resolvePopularArtists(popularArtistNames), lookupArtists);
         const popularAlbums = (await this.resolvePopularReleases(popularReleases))
           .filter((album) => isReleaseAllowedByRules(album, rules));
 

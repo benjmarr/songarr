@@ -2622,5 +2622,31 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
         expect.objectContaining({ foreignAlbumId: "pf-dsotm", artistName: "Pink Floyd", matchedSong: "Speak to Me" })
       ]);
     });
+
+    it("puts popular artists first when Lidarr's lookup misses them", async () => {
+      fetchMock.mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/artist/lookup?term=pink")) {
+          return Promise.resolve(jsonResponse([{ artistName: "Pink", foreignArtistId: "pink-netlabel", disambiguation: "electronic netlabel musician" }]));
+        }
+        if (url.includes("/api/v1/artist/lookup?term=P!nk")) {
+          return Promise.resolve(jsonResponse([
+            { artistName: "P!nk", foreignArtistId: "pnk", images: [{ url: "/pnk.jpg" }] },
+            { artistName: "Mr. P!nk", foreignArtistId: "mr-pnk" }
+          ]));
+        }
+        if (url.startsWith("https://api.deezer.com/search/artist")) {
+          return Promise.resolve(jsonResponse({ data: [{ name: "P!nk" }, { name: "Ed Sheeran" }] }));
+        }
+        if (url.startsWith("https://api.deezer.com/")) return Promise.resolve(jsonResponse({ data: [] }));
+        if (url.includes("/api/v1/song/lookup")) return Promise.resolve(new Response("", { status: 404 }));
+        if (url.startsWith("http://lidarr/")) return Promise.resolve(jsonResponse([]));
+        return undefined;
+      });
+
+      const results = await new LidarrClient("http://lidarr", "test-key").searchDiscover("pink");
+
+      expect(results.artists.map((artist) => artist.foreignArtistId)).toEqual(["pnk", "pink-netlabel"]);
+    });
   });
 });
