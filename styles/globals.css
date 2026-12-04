@@ -17,6 +17,7 @@
   /* Danger button text — uses danger-hover (lighter red) for contrast on dark bg */
   --danger-text: #fee2e2;
   --success: #4ade80;
+  --warning: #facc15;
   --edge: rgba(175, 155, 138, 0.12);
   --edge-bright: rgba(185, 165, 148, 0.22);
 
@@ -152,6 +153,7 @@
     /* Danger button text — uses danger (darker red) for contrast on light bg */
     --danger-text: #ffffff;
     --success: #059669;
+    --warning: #ca8a04;
     --edge: rgba(120, 113, 108, 0.15);
     --edge-bright: rgba(120, 113, 108, 0.3);
 

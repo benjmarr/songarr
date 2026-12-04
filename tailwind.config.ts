@@ -24,7 +24,8 @@ const config: Config = {
         "accent-active": "var(--accent-active)",
         "accent-hover": "var(--accent-hover)",
         danger: "var(--danger)",
-        success: "var(--success)"
+        success: "var(--success)",
+        warning: "var(--warning)"
       },
       boxShadow: {
         panel: "0 20px 60px rgba(4, 10, 28, 0.45)",
