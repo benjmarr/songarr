@@ -2557,4 +2557,70 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
       monitored: true
     });
   });
+
+  describe("searchDiscover title and song matches", () => {
+    const pinkFloydAlbum = {
+      title: "The Dark Side of the Moon",
+      foreignAlbumId: "pf-dsotm",
+      artistName: "Pink Floyd",
+      foreignArtistId: "pink-floyd",
+      albumType: "Album",
+      releaseDate: "1973-03-01",
+      images: [{ url: "/pf.jpg" }]
+    };
+
+    const mockSearch = (routes: Array<[string, unknown]>) => {
+      fetchMock.mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        for (const [fragment, body] of routes) {
+          if (url.includes(fragment)) return Promise.resolve(jsonResponse(body));
+        }
+        if (url.endsWith("/api/v1/album")) return Promise.resolve(jsonResponse([]));
+        if (url.includes("/api/v1/song/lookup")) return Promise.resolve(new Response("", { status: 404 }));
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+    };
+
+    it("keeps albums whose title matches even when an artist is named like the search", async () => {
+      mockSearch([
+        ["/api/v1/artist/lookup?term=dark%20side%20of%20the%20moon", [
+          { artistName: "Dark Side of the Moon", foreignArtistId: "tribute-band" }
+        ]],
+        ["/api/v1/album/lookup?term=dark%20side%20of%20the%20moon", [
+          { title: "Dark Side of the Moon", foreignAlbumId: "dt-dsotm", artistName: "Dream Theater", foreignArtistId: "dream-theater", albumType: "Album", images: [{ url: "/dt.jpg" }] }
+        ]],
+        ["/api/v1/album/lookup?term=Dark%20Side%20of%20the%20Moon", []],
+        ["https://api.deezer.com/search/album", { data: [{ title: "The Dark Side of the Moon", artist: { name: "Pink Floyd" } }] }],
+        ["https://api.deezer.com/search/track", { data: [] }],
+        ["/api/v1/album/lookup?term=Pink%20Floyd%20The%20Dark%20Side%20of%20the%20Moon", [pinkFloydAlbum]]
+      ]);
+
+      const results = await new LidarrClient("http://lidarr", "test-key").searchDiscover("dark side of the moon");
+
+      expect(results.albums.map((album) => album.foreignAlbumId)).toEqual(["pf-dsotm", "dt-dsotm"]);
+      expect(results.albums[0].matchedSong).toBeUndefined();
+    });
+
+    it("finds the album containing a song and labels the matched song", async () => {
+      mockSearch([
+        ["/api/v1/artist/lookup?term=speak%20to%20me", []],
+        ["/api/v1/album/lookup?term=speak%20to%20me", []],
+        ["https://api.deezer.com/search/album", { data: [] }],
+        ["https://api.deezer.com/search/track", {
+          data: [{ title: "Speak to Me", artist: { name: "Pink Floyd" }, album: { title: "The Dark Side of the Moon" } }]
+        }],
+        // Lidarr lists a demos bootleg before the real album; the exact title must win
+        ["/api/v1/album/lookup?term=Pink%20Floyd%20The%20Dark%20Side%20of%20the%20Moon", [
+          { ...pinkFloydAlbum, title: "The Dark Side of the Moon (demos)", foreignAlbumId: "pf-demos" },
+          pinkFloydAlbum
+        ]]
+      ]);
+
+      const results = await new LidarrClient("http://lidarr", "test-key").searchDiscover("speak to me");
+
+      expect(results.albums).toEqual([
+        expect.objectContaining({ foreignAlbumId: "pf-dsotm", artistName: "Pink Floyd", matchedSong: "Speak to Me" })
+      ]);
+    });
+  });
 });

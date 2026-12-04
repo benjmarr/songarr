@@ -14,7 +14,7 @@ type CoverCandidate = LidarrImage & {
   source: CoverProvider;
 };
 
-type FetchJson = <T>(url: string) => Promise<T | null>;
+export type FetchJson = <T>(url: string) => Promise<T | null>;
 
 const COVER_CACHE_NAMESPACE = "metadata:covers";
 const COVER_CACHE_TTL_MS = 7 * 24 * 60 * 60_000;
@@ -62,7 +62,7 @@ const toHighResolutionItunesArtwork = (value: string): string =>
 const firstUrl = (...values: unknown[]): string | undefined =>
   values.find((value): value is string => isHttpUrl(value));
 
-const defaultFetchJson: FetchJson = async <T>(url: string): Promise<T | null> => {
+export const defaultFetchJson: FetchJson = async <T>(url: string): Promise<T | null> => {
   try {
     const response = await fetch(url, {
       headers: {

@@ -18,6 +18,12 @@ describe("release-browser utilities", () => {
     ]);
   });
 
+  it("keeps the server's ranking for best match", () => {
+    const releases = [{ title: "War" }, { title: "Boy", releaseDate: "1980-10-20" }, { title: "October" }];
+
+    expect(sortReleases(releases, "relevance").map((release) => release.title)).toEqual(["War", "Boy", "October"]);
+  });
+
   it("sorts releases alphabetically descending", () => {
     const releases = [
       { title: "Boy" },
