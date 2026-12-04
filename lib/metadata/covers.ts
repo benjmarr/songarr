@@ -219,11 +219,3 @@ export const getCoverFallbackImages = async (
   const images = candidates.map(({ coverType, remoteUrl, url }) => ({ coverType, remoteUrl, url }));
   return images.length > 0 ? images : undefined;
 };
-
-export const __coverFallbackTestUtils = {
-  getCoverArtArchiveCandidates,
-  getItunesCandidates,
-  isStrictItunesMatch,
-  normalizeText,
-  toHighResolutionItunesArtwork
-};
