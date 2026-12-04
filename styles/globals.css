@@ -831,8 +831,9 @@ select {
     position: sticky;
     top: 0;
     z-index: 20;
-    margin-inline: -1rem;
-    padding: 0.5rem 1rem;
+    /* full-bleed to the screen edges, content still lined up with the page */
+    margin-inline: calc(50% - 50vw);
+    padding: 0.5rem calc(50vw - 50%);
     border: 0;
     border-bottom: 1px solid var(--edge);
     border-radius: 0;

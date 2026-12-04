@@ -24,18 +24,19 @@ type Props = {
   status: RequestStatus;
 };
 
-// Phone list row for a request; requests store no cover art, so a music-note tile stands in
+// Phone list row for a request; requests store no cover art, so a music-note tile stands in.
+// On the narrowest phones a long status pill wraps under the title rather than squeezing it.
 export function PhoneRequestRow({ title, subtitle, status }: Props) {
   return (
-    <div className="flex min-h-14 items-center gap-3 py-2">
+    <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--edge)] bg-panel-2 text-muted">
         <IconMusic className="h-5 w-5" aria-hidden />
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[7rem] flex-1">
         <p className="truncate text-sm font-semibold text-text">{title}</p>
         <p className="truncate text-xs text-muted">{subtitle}</p>
       </div>
-      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${PILL_CLASS[getRequestStatusGroup(status)]}`}>
+      <span className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${PILL_CLASS[getRequestStatusGroup(status)]}`}>
         {getFriendlyRequestStatus(status)}
       </span>
     </div>

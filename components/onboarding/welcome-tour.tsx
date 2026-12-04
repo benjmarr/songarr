@@ -108,7 +108,7 @@ export function WelcomeTour() {
     >
       <div className="absolute inset-0" onClick={dismiss} aria-hidden="true" />
 
-      <div className="panel relative w-full max-w-lg space-y-6 p-6 motion-safe:animate-fade-in-up">
+      <div className="panel relative max-h-full w-full max-w-lg space-y-6 overflow-y-auto p-6 motion-safe:animate-fade-in-up">
         <div className="space-y-1.5">
           <h2 id="welcome-tour-title" className="font-display text-2xl font-semibold tracking-tight text-accent">
             Welcome to Songarr
@@ -152,7 +152,7 @@ export function WelcomeTour() {
             type="button"
             ref={dismissButtonRef}
             onClick={dismiss}
-            className="text-sm text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+            className="min-h-11 px-2 text-sm text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           >
             Skip tour
           </button>

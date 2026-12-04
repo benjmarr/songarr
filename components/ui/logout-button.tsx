@@ -16,7 +16,12 @@ const getLogoutError = async (response: Response): Promise<string> => {
   }
 };
 
-export function LogoutButton() {
+type Props = {
+  /** Shown in words beside the icon (the Account page); the header keeps the icon-only button */
+  label?: string;
+};
+
+export function LogoutButton({ label }: Props = {}) {
   const router = useRouter();
   const toast = useToast();
   const [loading, setLoading] = useState(false);
@@ -49,12 +54,12 @@ export function LogoutButton() {
       type="button"
       onClick={onLogout}
       disabled={loading}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[color:color-mix(in_srgb,var(--danger)_35%,transparent)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--danger)_14%,transparent)_0%,color-mix(in_srgb,var(--danger)_8%,transparent)_100%)] text-[var(--danger)] transition-colors hover:border-[color:color-mix(in_srgb,var(--danger)_60%,transparent)] hover:bg-[linear-gradient(135deg,color-mix(in_srgb,var(--danger)_18%,transparent)_0%,color-mix(in_srgb,var(--danger)_12%,transparent)_100%)] hover:text-[var(--danger-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-60"
-      aria-label="Log out"
-      title={loading ? "Logging out..." : "Log out"}
+      className={`inline-flex items-center justify-center rounded-lg ${label ? "min-h-11 gap-2 px-4 text-sm font-medium" : "h-8 w-8"}  border border-[color:color-mix(in_srgb,var(--danger)_35%,transparent)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--danger)_14%,transparent)_0%,color-mix(in_srgb,var(--danger)_8%,transparent)_100%)] text-[var(--danger)] transition-colors hover:border-[color:color-mix(in_srgb,var(--danger)_60%,transparent)] hover:bg-[linear-gradient(135deg,color-mix(in_srgb,var(--danger)_18%,transparent)_0%,color-mix(in_srgb,var(--danger)_12%,transparent)_100%)] hover:text-[var(--danger-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-60`}
+      aria-label={label ?? "Log out"}
+      title={loading ? "Logging out..." : (label ?? "Log out")}
     >
       <IconLogout className="h-4 w-4" />
-      <span className="sr-only">{loading ? "Logging out" : "Log out"}</span>
+      {label ? <span>{loading ? "Signing out..." : label}</span> : <span className="sr-only">{loading ? "Logging out" : "Log out"}</span>}
     </button>
   );
 }

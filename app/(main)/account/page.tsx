@@ -22,11 +22,11 @@ export default async function AccountPage() {
           <p className="text-xs uppercase tracking-widest text-muted">Signed in as</p>
           <p className="mt-1 truncate text-base font-medium text-text">{user.username}</p>
         </div>
-        <LogoutButton />
+        <LogoutButton label="Sign out" />
       </Card>
 
       {user.role === "ADMIN" ? (
-        <Card className="divide-y divide-[var(--edge)] p-0">
+        <nav aria-label="Admin" className="divide-y divide-[var(--edge)] overflow-hidden rounded-3xl border border-[var(--edge)] bg-panel">
           {ADMIN_LINKS.map(({ href, label }) => (
             <Link
               key={href}
@@ -37,7 +37,7 @@ export default async function AccountPage() {
               <span aria-hidden className="text-muted">›</span>
             </Link>
           ))}
-        </Card>
+        </nav>
       ) : null}
     </div>
   );
