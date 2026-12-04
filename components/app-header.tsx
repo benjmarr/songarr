@@ -56,7 +56,7 @@ export function AppHeader({ user }: Props) {
 
   return (
     <header
-      className={`sticky top-0 z-30 border-b border-[var(--edge)] bg-[var(--header-bg)] backdrop-blur-xl transition-all duration-300 ${
+      className={`relative z-30 border-b md:sticky md:top-0 border-[var(--edge)] bg-[var(--header-bg)] backdrop-blur-xl transition-all duration-300 ${
         scrolled ? "py-2" : "py-4"
       }`}
     >

@@ -1,12 +1,14 @@
 "use client";
 
 import type { Route } from "next";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
+import { PhoneHome, type FreshShelfItem } from "@/components/discover/phone-home";
+import { type Album, ReleaseCard } from "@/components/discover/release-card";
 import { CoverImage } from "@/components/ui/cover-image";
-import { IconCheck, IconChevronDown, IconDownload, IconSearch } from "@/components/ui/icons";
+import { IconCheck, IconChevronDown, IconSearch } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast-provider";
 import type { DiscoverHomeData, DiscoverHomeRelease, OnTheWayRequest } from "@/lib/discover/home";
 import {
@@ -24,22 +26,6 @@ type Artist = {
   mbid?: string;
   overview?: string;
   images?: ImageAsset[];
-};
-
-type Album = {
-  title: string;
-  artistName: string;
-  foreignAlbumId?: string;
-  foreignArtistId?: string;
-  releaseGroup?: "album" | "single";
-  releaseDate?: string;
-  secondaryTypes?: string[];
-  releaseStatuses?: string[];
-  overview?: string;
-  images?: ImageAsset[];
-  matchedSong?: string;
-  isTracked?: boolean;
-  hasFiles?: boolean;
 };
 
 type DiscoveryResults = {
@@ -86,12 +72,9 @@ const emptyResults: DiscoveryResults = {
 };
 
 const DEFAULT_RELEASE_SORT: ReleaseSort = "relevance";
+// Phone: one divided list of rows. md+: the card grid
 const DISCOVER_RELEASE_GRID_CLASS_NAME =
-  "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]";
-const DISCOVER_RELEASE_CARD_CLASS_NAME =
-  "group rounded-2xl border border-[var(--edge)] bg-panel p-4 shadow-[0_18px_42px_rgba(17,13,22,0.08)] transition-all hover:-translate-y-0.5 hover:border-[var(--edge-bright)] hover:bg-panel-2/45 hover:shadow-[0_22px_54px_rgba(17,13,22,0.12)] motion-safe:animate-fade-in-up";
-const RELEASE_TITLE_CLASS_NAME =
-  "block text-base font-medium leading-snug tracking-tight text-text line-clamp-3 break-words [overflow-wrap:anywhere]";
+  "divide-y divide-[var(--edge)] md:grid md:gap-4 md:divide-y-0 md:[grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]";
 const COVERFLOW_MAX_VISIBLE_DISTANCE = 4;
 const COVERFLOW_CARD_SPACING_PX = 196;
 const COVERFLOW_EDGE_TUCK_PX = 34;
@@ -107,19 +90,6 @@ const albumKey = (album: { foreignAlbumId?: string; artistName: string; title: s
 
 const artistKey = (artist: { foreignArtistId?: string; artistName: string }) =>
   artist.foreignArtistId ?? artist.artistName;
-
-const getReleaseYearLabel = (releaseDate?: string): string => {
-  if (!releaseDate) {
-    return "Unknown year";
-  }
-
-  const timestamp = Date.parse(releaseDate);
-  if (!Number.isNaN(timestamp)) {
-    return String(new Date(timestamp).getFullYear());
-  }
-
-  return releaseDate.match(/\d{4}/)?.[0] ?? "Unknown year";
-};
 
 const getCircularCoverflowOffset = (index: number, activeIndex: number, total: number): number => {
   if (total <= 0) {
@@ -207,21 +177,6 @@ const getReleaseRequestInput = (release: ReleaseRequestTarget) => ({
   foreignArtistId: release.foreignArtistId,
   foreignAlbumId: release.foreignAlbumId
 });
-
-const getQuickRequestTitle = (
-  release: Pick<Album, "isTracked" | "hasFiles">,
-  label: "album" | "single"
-): string => {
-  if (release.hasFiles) {
-    return "Already available";
-  }
-
-  if (release.isTracked) {
-    return "Already monitored";
-  }
-
-  return `Request ${label}`;
-};
 
 const formatHomeCount = (value: number): string => value.toLocaleString();
 
@@ -1006,9 +961,22 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
     { label: "ready to play", value: homeData.readyToPlayCount }
   ];
 
+  const phoneFreshShelf: FreshShelfItem[] = homeData.freshThisWeek.map((release) => ({
+    key: String(release.id),
+    title: release.title,
+    artistName: release.artistName,
+    href: buildAlbumHref({
+      artistName: release.artistName,
+      foreignArtistId: release.foreignArtistId,
+      foreignAlbumId: release.foreignAlbumId,
+      from: discoverStateHref
+    }),
+    image: chooseAlbumImage(release.images)
+  }));
+
   return (
     <div className="page-enter space-y-8 sm:space-y-10">
-      <section className="space-y-4 sm:space-y-5">
+      <section className="hidden space-y-4 sm:space-y-5 md:block">
         {!isSearchActive ? <span className="chip">Home</span> : null}
         <div className="max-w-3xl space-y-2 sm:space-y-3">
           <h1 className="font-brand max-w-3xl text-4xl font-semibold leading-[0.96] tracking-tight sm:text-[3.25rem]">
@@ -1022,16 +990,21 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
         </div>
       </section>
 
-      <form onSubmit={runSearch} className="panel flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 md:flex-row md:items-center md:p-6">
+      <form role="search" onSubmit={runSearch} className="panel phone-search-bar flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 md:flex-row md:items-center md:p-6">
         <div className="min-w-0 flex-1">
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            type="search"
+            enterKeyHint="search"
+            aria-label="Search artists, albums, singles"
             placeholder="Search artists, albums, singles..."
             className="field h-12 w-full pl-4 pr-4"
           />
         </div>
 
+        {/* Phones search from the keyboard's Search key */}
+        <div className="hidden md:ml-auto md:block">
         <button
           type="submit"
           disabled={loading}
@@ -1049,25 +1022,34 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
             </span>
           )}
         </button>
+        </div>
       </form>
 
-      {!isSearchActive ? <DiscoverHomeSummary items={homeSummaryItems} /> : null}
+      {!isSearchActive ? (
+        <div className="hidden md:block">
+          <DiscoverHomeSummary items={homeSummaryItems} />
+        </div>
+      ) : null}
+
+      {!isSearchActive ? <PhoneHome onTheWay={onTheWay} fresh={phoneFreshShelf} /> : null}
 
       {showDiscoverHome ? (
-        <DiscoverHomeSection homeData={homeData} discoverStateHref={discoverStateHref} />
+        <div className="hidden md:block">
+          <DiscoverHomeSection homeData={homeData} discoverStateHref={discoverStateHref} />
+        </div>
       ) : null}
 
       {isSearchActive ? (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="-mx-4 flex w-[calc(100%+2rem)] items-center gap-2 overflow-x-auto px-4 md:mx-0 md:w-auto md:flex-wrap md:overflow-visible md:px-0">
               {filters.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => applyFilter(item.id)}
                   aria-pressed={filter === item.id}
-                  className={filter === item.id ? "btn-ghost-active" : "btn-ghost"}
+                  className={`shrink-0 ${filter === item.id ? "btn-ghost-active" : "btn-ghost"}`}
                 >
                   {item.label}
                 </button>
@@ -1153,7 +1135,7 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
       {(filter === "all" || filter === "artists") && filteredArtists.length > 0 ? (
         <section className="space-y-4">
           <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Artists</h2>
-          <div className="space-y-5">
+          <div className="space-y-2 md:space-y-5">
             {filteredArtists.map((artist, artistIndex) => {
               const key = artistKey(artist);
               const image = chooseArtistImage(artist.images);
@@ -1175,10 +1157,36 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
                 />
               );
 
+              const releaseSummary =
+                artistReleases.length > 0
+                  ? `${artistReleases.length} release${artistReleases.length === 1 ? "" : "s"} found${availableAlbumCount > 0 ? ` · ${availableAlbumCount} available` : ""}${trackedAlbumCount > 0 ? ` · ${trackedAlbumCount} tracked` : ""}`
+                  : "No release lookup results for this artist";
+              const phoneRowBody = (
+                <>
+                  <CoverImage
+                    alt={artist.artistName}
+                    src={image}
+                    sizes="48px"
+                    className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full border border-[var(--edge)] bg-panel-2"
+                    imageClassName="object-cover object-center"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-text">{artist.artistName}</span>
+                    <span className="block truncate text-xs text-muted">{releaseSummary}</span>
+                  </span>
+                  {artistHref ? <span aria-hidden className="text-muted">›</span> : null}
+                </>
+              );
+
               return (
+                <Fragment key={`artist:${key}`}>
+                {artistHref ? (
+                  <Link href={artistHref} className="flex min-h-14 items-center gap-3 md:hidden">{phoneRowBody}</Link>
+                ) : (
+                  <div className="flex min-h-14 items-center gap-3 md:hidden">{phoneRowBody}</div>
+                )}
                 <Card
-                  key={`artist:${key}`}
-                  className="space-y-4 motion-safe:animate-fade-in-up-overdrive"
+                  className="hidden space-y-4 motion-safe:animate-fade-in-up-overdrive md:block"
                     style={{ animationDelay: `${Math.min(artistIndex * 50, 280)}ms` }}
                 >
                   <div className="flex gap-4">
@@ -1203,14 +1211,11 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
                       <p className="mt-1.5 line-clamp-2 text-sm text-muted">
                         {artist.overview ?? "No description available."}
                       </p>
-                      <p className="mt-2 text-xs text-muted">
-                        {artistReleases.length > 0
-                          ? `${artistReleases.length} release${artistReleases.length === 1 ? "" : "s"} found${availableAlbumCount > 0 ? ` · ${availableAlbumCount} available` : ""}${trackedAlbumCount > 0 ? ` · ${trackedAlbumCount} tracked` : ""}`
-                          : "No release lookup results for this artist"}
-                      </p>
+                      <p className="mt-2 text-xs text-muted">{releaseSummary}</p>
                     </div>
                   </div>
                 </Card>
+                </Fragment>
               );
             })}
           </div>
@@ -1239,82 +1244,16 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
               });
 
               return (
-                <article
+                <ReleaseCard
                   key={`album:${key}`}
-                  className={DISCOVER_RELEASE_CARD_CLASS_NAME}
-                  style={{ animationDelay: `${Math.min(index * 50, 280)}ms` }}
-                >
-                  <div className="flex gap-4">
-                    <div className="relative h-24 w-24 sm:h-32 sm:w-32 shrink-0 overflow-hidden rounded-xl border border-[var(--edge)] bg-panel-2">
-                      {albumHref ? (
-                        <Link href={albumHref} className="block h-full w-full">
-                          <CoverImage
-                            alt={album.title}
-                            src={image}
-                            sizes="(min-width: 640px) 128px, 96px"
-                            className="relative h-full w-full"
-                            imageClassName="object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                        </Link>
-                      ) : (
-                        <CoverImage
-                          alt={album.title}
-                          src={image}
-                          sizes="96px"
-                          className="relative h-full w-full"
-                          imageClassName="object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                      )}
-                      {album.hasFiles && (
-                        <div className="absolute left-1 top-1 inline-flex items-center gap-1 rounded-full badge-available px-1.5 py-0.5 text-[10px] font-medium">
-                          <svg className="h-2.5 w-2.5" fill="currentColor" viewBox="0 0 20 20">
-                            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                          </svg>
-                        </div>
-                      )}
-                      {!album.hasFiles && album.isTracked && (
-                        <div className="absolute left-1 top-1 rounded-full badge-tracked px-1.5 py-0.5 text-[10px] font-medium">
-                          Tracked
-                        </div>
-                      )}
-                      {!album.hasFiles ? (
-                        <button
-                          type="button"
-                          onClick={() => void requestAlbum(albumRequestInput, albumRequestKey)}
-                          disabled={isAlbumSubmitting || album.isTracked}
-                          className="quick-icon"
-                          aria-label={`Request ${album.title}`}
-                          title={getQuickRequestTitle(album, "album")}
-                        >
-                          {isAlbumSubmitting ? (
-                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                          ) : (
-                            <IconDownload className="h-4 w-4" />
-                          )}
-                          <span className="sr-only">Quick download album</span>
-                        </button>
-                      ) : null}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      {albumHref ? (
-                        <Link href={albumHref} className={`${RELEASE_TITLE_CLASS_NAME} hover:text-accent-hover`}>
-                          {album.title}
-                        </Link>
-                      ) : (
-                        <h3 className={RELEASE_TITLE_CLASS_NAME}>{album.title}</h3>
-                      )}
-                      <p className="truncate text-sm text-muted">{album.artistName}</p>
-                      {album.matchedSong ? (
-                        <p className="truncate text-xs text-accent" title={`Contains “${album.matchedSong}”`}>
-                          ♪ {album.matchedSong}
-                        </p>
-                      ) : null}
-                      <p className="mt-1.5 text-xs text-muted">
-                        {getReleaseYearLabel(album.releaseDate)}
-                      </p>
-                    </div>
-                  </div>
-                </article>
+                  release={album}
+                  kind="album"
+                  href={albumHref}
+                  image={image}
+                  submitting={isAlbumSubmitting}
+                  onRequest={() => void requestAlbum(albumRequestInput, albumRequestKey)}
+                  animationDelayMs={Math.min(index * 50, 280)}
+                />
               );
             })}
           </div>
@@ -1349,82 +1288,16 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
               });
 
               return (
-                <article
+                <ReleaseCard
                   key={`single:${key}`}
-                  className={DISCOVER_RELEASE_CARD_CLASS_NAME}
-                  style={{ animationDelay: `${Math.min(index * 50, 280)}ms` }}
-                >
-                  <div className="flex gap-4">
-                    <div className="relative h-24 w-24 sm:h-32 sm:w-32 shrink-0 overflow-hidden rounded-xl border border-[var(--edge)] bg-panel-2">
-                      {singleHref ? (
-                        <Link href={singleHref} className="block h-full w-full">
-                          <CoverImage
-                            alt={single.title}
-                            src={image}
-                            sizes="(min-width: 640px) 128px, 96px"
-                            className="relative h-full w-full"
-                            imageClassName="object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                        </Link>
-                      ) : (
-                        <CoverImage
-                          alt={single.title}
-                          src={image}
-                          sizes="96px"
-                          className="relative h-full w-full"
-                          imageClassName="object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                      )}
-                      {single.hasFiles && (
-                        <div className="absolute left-1 top-1 inline-flex items-center gap-1 rounded-full badge-available px-1.5 py-0.5 text-[10px] font-medium">
-                          <svg className="h-2.5 w-2.5" fill="currentColor" viewBox="0 0 20 20">
-                            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                          </svg>
-                        </div>
-                      )}
-                      {!single.hasFiles && single.isTracked && (
-                        <div className="absolute left-1 top-1 rounded-full badge-tracked px-1.5 py-0.5 text-[10px] font-medium">
-                          Tracked
-                        </div>
-                      )}
-                      {!single.hasFiles ? (
-                        <button
-                          type="button"
-                          onClick={() => void requestAlbum(singleRequestInput, singleRequestKey)}
-                          disabled={isSingleSubmitting || single.isTracked}
-                          className="quick-icon"
-                          aria-label={`Request ${single.title}`}
-                          title={getQuickRequestTitle(single, "single")}
-                        >
-                          {isSingleSubmitting ? (
-                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                          ) : (
-                            <IconDownload className="h-4 w-4" />
-                          )}
-                          <span className="sr-only">Quick download single</span>
-                        </button>
-                      ) : null}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      {singleHref ? (
-                        <Link href={singleHref} className={`${RELEASE_TITLE_CLASS_NAME} hover:text-accent-hover`}>
-                          {single.title}
-                        </Link>
-                      ) : (
-                        <h3 className={RELEASE_TITLE_CLASS_NAME}>{single.title}</h3>
-                      )}
-                      <p className="truncate text-sm text-muted">{single.artistName}</p>
-                      {single.matchedSong ? (
-                        <p className="truncate text-xs text-accent" title={`Contains “${single.matchedSong}”`}>
-                          ♪ {single.matchedSong}
-                        </p>
-                      ) : null}
-                      <p className="mt-1.5 text-xs text-muted">
-                        {getReleaseYearLabel(single.releaseDate)}
-                      </p>
-                    </div>
-                  </div>
-                </article>
+                  release={single}
+                  kind="single"
+                  href={singleHref}
+                  image={image}
+                  submitting={isSingleSubmitting}
+                  onRequest={() => void requestAlbum(singleRequestInput, singleRequestKey)}
+                  animationDelayMs={Math.min(index * 50, 280)}
+                />
               );
             })}
           </div>

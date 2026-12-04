@@ -14,7 +14,7 @@ describe("discover landing state", () => {
 
   it("keeps release search titles wrapping instead of forcing one-line truncation", async () => {
     const source = await readFile(
-      new URL("../components/discover-client.tsx", import.meta.url),
+      new URL("../components/discover/release-card.tsx", import.meta.url),
       "utf8"
     );
 
