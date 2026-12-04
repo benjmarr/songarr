@@ -11,6 +11,9 @@ export const sendEmail = async (
   const transport = nodemailer.createTransport({
     host: config.smtpHost ?? undefined,
     port: config.smtpPort ?? undefined,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
     secure: config.smtpPort === 465,
     auth: config.smtpUsername ? { user: config.smtpUsername, pass: config.smtpPassword ?? "" } : undefined
   });

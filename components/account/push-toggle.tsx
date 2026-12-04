@@ -25,13 +25,18 @@ export function PushToggle() {
 
   useEffect(() => {
     (async () => {
+      // iOS Safari only exposes push APIs inside Home Screen apps, so check this first.
+      if (isApple() && !window.matchMedia("(display-mode: standalone)").matches) return setState("needs-install");
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || typeof Notification === "undefined") {
         return setState("unsupported");
       }
-      if (isApple() && !window.matchMedia("(display-mode: standalone)").matches) return setState("needs-install");
       if (Notification.permission === "denied") return setState("denied");
       const reg = await navigator.serviceWorker.getRegistration("/");
-      setState((await reg?.pushManager.getSubscription()) ? "on" : "off");
+      const sub = await reg?.pushManager.getSubscription();
+      if (!sub) return setState("off");
+      // Re-register so the server's record belongs to whoever is signed in now.
+      const { endpoint, keys } = sub.toJSON();
+      setState((await send("POST", { endpoint, keys })).ok ? "on" : "off");
     })().catch(() => setState("off"));
   }, []);
 
@@ -45,7 +50,10 @@ export function PushToggle() {
       await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKey(publicKey) });
       const { endpoint, keys } = sub.toJSON();
-      if (!(await send("POST", { endpoint, keys })).ok) throw new Error();
+      if (!(await send("POST", { endpoint, keys })).ok) {
+        await sub.unsubscribe();
+        throw new Error();
+      }
       setState("on");
     } catch {
       toast.error("Couldn't turn on notifications");

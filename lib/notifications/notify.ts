@@ -30,7 +30,7 @@ export const buildNotificationMessage = (event: RequestEvent, appUrl: string) =>
   const push = {
     title: kind === "ready" ? "Ready to play" : "Request failed",
     body: kind === "failed" && reason ? `${what} · ${reason}` : what,
-    url
+    url: "/requests" // relative: sw.js resolves it against the origin the app is installed from
   };
   return { subject, text, html, push };
 };

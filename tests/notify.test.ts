@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sendMail, sendNotification } = vi.hoisted(() => ({ sendMail: vi.fn(), sendNotification: vi.fn() }));
+const { sendMail, sendNotification, createTransport } = vi.hoisted(() => {
+  const sendMail = vi.fn();
+  return { sendMail, sendNotification: vi.fn(), createTransport: vi.fn(() => ({ sendMail })) };
+});
 const db = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
   pushSubscription: { findMany: vi.fn(), delete: vi.fn() },
@@ -14,7 +17,7 @@ vi.mock("@/lib/crypto/secrets", () => ({
   encryptText: async (s: string) => `enc:${s}`,
   decryptText: async (s: string) => s.replace(/^enc:/, "")
 }));
-vi.mock("nodemailer", () => ({ default: { createTransport: () => ({ sendMail }) } }));
+vi.mock("nodemailer", () => ({ default: { createTransport } }));
 vi.mock("web-push", () => ({
   generateVAPIDKeys: () => ({ publicKey: "pub", privateKey: "priv" }),
   sendNotification
@@ -39,7 +42,8 @@ describe("buildNotificationMessage", () => {
   it("ready", () => {
     const m = buildNotificationMessage(event, "https://m.example");
     expect(m.subject).toBe("Ready: Hot Pink by Doja Cat");
-    expect(m.push).toEqual({ title: "Ready to play", body: "Hot Pink — Doja Cat", url: "https://m.example/requests" });
+    expect(m.push).toEqual({ title: "Ready to play", body: "Hot Pink — Doja Cat", url: "/requests" });
+    expect(m.text).toContain("https://m.example/requests");
   });
   it("failed album", () => {
     const m = buildNotificationMessage({ ...event, kind: "failed", reason: "Not found after 3 days" }, "https://m.example");
@@ -65,6 +69,9 @@ describe("notifyRequestEvent", () => {
     await notifyRequestEvent(event);
     expect(sendMail).toHaveBeenCalledTimes(1);
     expect(sendMail.mock.calls[0][0].to).toBe("a@b.c");
+    expect(createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({ connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 })
+    );
   });
   it("skips email without address", async () => {
     db.user.findUnique.mockResolvedValue({ email: null });
@@ -92,6 +99,11 @@ describe("notifyRequestEvent", () => {
     db.pushSubscription.findMany.mockResolvedValue([{ endpoint: "e1", p256dh: "p", auth: "a" }]);
     await expect(notifyRequestEvent(event)).resolves.toBeUndefined();
     expect(sendNotification).toHaveBeenCalledTimes(1);
+  });
+  it("bounds push sends with a timeout", async () => {
+    db.pushSubscription.findMany.mockResolvedValue([{ endpoint: "e1", p256dh: "p", auth: "a" }]);
+    await notifyRequestEvent(event);
+    expect(sendNotification.mock.calls[0][2]).toEqual(expect.objectContaining({ timeout: 10_000 }));
   });
 });
 

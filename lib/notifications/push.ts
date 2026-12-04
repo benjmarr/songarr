@@ -43,7 +43,7 @@ export const sendPushToUser = async (
         await sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           body,
-          { vapidDetails }
+          { vapidDetails, timeout: 10_000 }
         );
       } catch (error) {
         const status = (error as { statusCode?: number }).statusCode;
