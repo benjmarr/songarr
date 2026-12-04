@@ -5,8 +5,8 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 
-const TOUR_KEY = "melodarr:welcome-tour-seen";
-const TOUR_STORAGE_EVENT = "melodarr:welcome-tour-change";
+const TOUR_KEY = "songarr:welcome-tour-seen";
+const TOUR_STORAGE_EVENT = "songarr:welcome-tour-change";
 
 const subscribeToDismissedState = (onStoreChange: () => void) => {
   const handleStorageChange = (event: Event) => {
@@ -111,7 +111,7 @@ export function WelcomeTour() {
       <div className="panel relative w-full max-w-lg space-y-6 p-6 motion-safe:animate-fade-in-up">
         <div className="space-y-1.5">
           <h2 id="welcome-tour-title" className="font-display text-2xl font-semibold tracking-tight text-accent">
-            Welcome to Melodarr
+            Welcome to Songarr
           </h2>
           <p className="text-base text-muted leading-relaxed">
             Your personal music request system. Here&apos;s how to get started.

@@ -67,7 +67,7 @@ const defaultFetchJson: FetchJson = async <T>(url: string): Promise<T | null> =>
     const response = await fetch(url, {
       headers: {
         Accept: "application/json",
-        "User-Agent": "Melodarr/1.0 (metadata cover fallback)"
+        "User-Agent": "Songarr/1.0 (metadata cover fallback)"
       },
       signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
         ? AbortSignal.timeout(2_500)

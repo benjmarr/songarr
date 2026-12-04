@@ -58,7 +58,7 @@ export function LoginForm({ isHttps }: LoginFormProps) {
               <div className="absolute inset-0 blur-2xl bg-accent/20" />
               <Image
                 className="relative h-20 w-20"
-                src="/brands/melodarr.svg"
+                src="/brands/songarr.svg"
                 alt=""
                 aria-hidden
                 width={80}
@@ -66,7 +66,7 @@ export function LoginForm({ isHttps }: LoginFormProps) {
                 priority
               />
               <h1 className="relative font-display text-5xl font-bold tracking-tight text-accent">
-                Melodarr
+                Songarr
               </h1>
             </div>
           </div>
@@ -136,7 +136,7 @@ export function LoginForm({ isHttps }: LoginFormProps) {
             <div className="absolute inset-0 blur-2xl bg-accent/20" />
             <Image
               className="relative h-20 w-20"
-              src="/brands/melodarr.svg"
+              src="/brands/songarr.svg"
               alt=""
               aria-hidden
               width={80}
@@ -144,7 +144,7 @@ export function LoginForm({ isHttps }: LoginFormProps) {
               priority
             />
             <h1 className="relative font-display text-5xl font-bold tracking-tight text-accent">
-              Melodarr
+              Songarr
             </h1>
           </div>
         </div>

@@ -35,8 +35,8 @@ type JellyfinAuthResponse = {
 };
 
 const getAuthHeader = () => {
-  const deviceId = "melodarr-web";
-  return `MediaBrowser Client=\"Melodarr\", Device=\"Web\", DeviceId=\"${deviceId}\", Version=\"0.1.0\"`;
+  const deviceId = "songarr-web";
+  return `MediaBrowser Client=\"Songarr\", Device=\"Web\", DeviceId=\"${deviceId}\", Version=\"0.1.0\"`;
 };
 
 export const authenticateWithJellyfin = async (

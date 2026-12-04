@@ -49,8 +49,8 @@ describe("LoginForm", () => {
 
     const { container } = render(<LoginForm isHttps={false} />);
 
-    expect(screen.getByRole("heading", { name: "Melodarr" })).toBeDefined();
-    expect(container.querySelector('img[src="/brands/melodarr.svg"]')).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "Songarr" })).toBeDefined();
+    expect(container.querySelector('img[src="/brands/songarr.svg"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "Sign In" })).toBeDefined();
     expect(screen.queryByText("Jellyfin")).toBeNull();
   });
@@ -60,8 +60,8 @@ describe("LoginForm", () => {
 
     const { container } = render(<LoginForm isHttps />);
 
-    expect(screen.getByRole("heading", { name: "Melodarr" })).toBeDefined();
-    expect(container.querySelector('img[src="/brands/melodarr.svg"]')).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "Songarr" })).toBeDefined();
+    expect(container.querySelector('img[src="/brands/songarr.svg"]')).not.toBeNull();
     expect(screen.getByText("Jellyfin")).toBeDefined();
     expect(screen.getByText("Local Admin")).toBeDefined();
   });

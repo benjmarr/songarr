@@ -10,7 +10,7 @@ vi.mock("@/lib/auth/session", () => ({
   clearSessionCookie,
   deleteSessionToken,
   getAuthenticatedUser,
-  SESSION_COOKIE: "melodarr_session"
+  SESSION_COOKIE: "songarr_session"
 }));
 
 describe("auth API routes", () => {
@@ -58,7 +58,7 @@ describe("auth API routes", () => {
     const request = new NextRequest("http://localhost:3000/api/auth/logout", {
       method: "POST",
       headers: {
-        cookie: "melodarr_session=session-token"
+        cookie: "songarr_session=session-token"
       }
     });
 

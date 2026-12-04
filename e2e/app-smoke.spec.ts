@@ -69,7 +69,7 @@ test("returns a liveness response for container health checks", async ({ request
 test("renders the setup wizard with the required account fields", async ({ page }) => {
   await page.goto("/setup");
 
-  await expect(page.getByRole("heading", { name: "Welcome to Melodarr" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to Songarr" })).toBeVisible();
   await expect(page.getByLabel("Username")).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Confirm Password")).toBeVisible();
@@ -93,7 +93,7 @@ test("redirects protected discovery pages to setup before initialization", async
   await page.goto("/discover");
 
   await expect(page).toHaveURL(/\/setup$/);
-  await expect(page.getByRole("heading", { name: "Welcome to Melodarr" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to Songarr" })).toBeVisible();
 });
 
 test("keeps the sticky app header outside the centered content container", async ({ page }) => {
@@ -105,7 +105,7 @@ test("keeps the sticky app header outside the centered content container", async
 
   await expect(header).toBeVisible();
   await expect(main).toBeVisible();
-  await expect(page.getByRole("link", { name: "Melodarr" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Songarr" })).toBeVisible();
 
   await expect(header).toHaveCSS("position", "sticky");
   await expect(header).toHaveCSS("top", "0px");

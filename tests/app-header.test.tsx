@@ -67,8 +67,8 @@ describe("AppHeader", () => {
 
     const { container } = render(<AppHeader user={{ username: "very-long-admin-username", role: "ADMIN" }} />);
 
-    screen.getByRole("link", { name: "Melodarr" });
-    const brandLogo = container.querySelector('a[href="/discover"] img[src="/brands/melodarr.png"]');
+    screen.getByRole("link", { name: "Songarr" });
+    const brandLogo = container.querySelector('a[href="/discover"] img[src="/brands/songarr.png"]');
     expect(brandLogo).not.toBeNull();
 
     const menuButton = screen.getByRole("button", { name: "Open navigation menu" });

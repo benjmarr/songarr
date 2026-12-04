@@ -4,13 +4,13 @@ import { validateMutationRequest } from "../lib/http/mutation-guard";
 import { getEffectiveAppUrl } from "@/lib/runtime/app-config";
 
 vi.mock("@/lib/runtime/app-config", () => ({
-  getEffectiveAppUrl: vi.fn(async () => "https://melodarr.example.com")
+  getEffectiveAppUrl: vi.fn(async () => "https://songarr.example.com")
 }));
 
 const request = (input: { method: string; headers?: Record<string, string> }) => ({
   method: input.method,
   headers: new Headers(input.headers),
-  url: "https://melodarr.example.com/api/test"
+  url: "https://songarr.example.com/api/test"
 });
 
 describe("validateMutationRequest", () => {
@@ -40,7 +40,7 @@ describe("validateMutationRequest", () => {
       validateMutationRequest(request({
         method: "POST",
         headers: {
-          origin: "https://melodarr.example.com",
+          origin: "https://songarr.example.com",
           "sec-fetch-site": "same-origin"
         }
       }))

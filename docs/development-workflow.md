@@ -1,6 +1,6 @@
 # Development Workflow
 
-Melodarr protects `main` with a GitHub ruleset and the required `verify` status check. Use this
+Songarr protects `main` with a GitHub ruleset and the required `verify` status check. Use this
 workflow for code, configuration, Docker, CI, and documentation changes.
 
 ## Required Flow

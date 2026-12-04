@@ -2,7 +2,7 @@
 
 <a id="readme-top"></a>
 
-# Melodarr - Self-hosted Music Discovery for Lidarr
+# Songarr - Self-hosted Music Discovery for Lidarr
 
 <!-- PROJECT SHIELDS -->
 [![Contributors][contributors-shield]][contributors-url]
@@ -20,15 +20,15 @@
     Jellyfin login.
     <br />
     <br />
-    <a href="https://github.com/oxon1um/melodarr">Repository</a>
+    <a href="https://github.com/benjmarr/songarr">Repository</a>
     &middot;
-    <a href="https://github.com/oxon1um/melodarr/pkgs/container/melodarr">Container Image</a>
+    <a href="https://github.com/benjmarr/songarr/pkgs/container/songarr">Container Image</a>
     &middot;
-    <a href="https://github.com/oxon1um/melodarr/releases">Releases</a>
+    <a href="https://github.com/benjmarr/songarr/releases">Releases</a>
     &middot;
-    <a href="https://github.com/oxon1um/melodarr/issues/new?labels=bug">Report Bug</a>
+    <a href="https://github.com/benjmarr/songarr/issues/new?labels=bug">Report Bug</a>
     &middot;
-    <a href="https://github.com/oxon1um/melodarr/issues/new?labels=enhancement">Request Feature</a>
+    <a href="https://github.com/benjmarr/songarr/issues/new?labels=enhancement">Request Feature</a>
   </p>
 </div>
 
@@ -66,15 +66,15 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-Melodarr is a self-hosted music discovery and request app for
+Songarr is a self-hosted music discovery and request app for
 [Lidarr](https://lidarr.audio/). It gives homelab and media-server users a friendlier way to
 search MusicBrainz-backed Lidarr results, find artists, albums, and singles, and submit music
 requests that can be reviewed, approved, and automatically added to Lidarr.
 
-Melodarr is inspired by [Seerr](https://github.com/seerr-team/seerr), but focused on music
+Songarr is inspired by [Seerr](https://github.com/seerr-team/seerr), but focused on music
 libraries. [Jellyfin](https://jellyfin.org/) can optionally be used for shared login, so
 household users can sign in with existing Jellyfin credentials instead of creating separate
-Melodarr-only accounts.
+Songarr-only accounts.
 
 Key features:
 
@@ -98,10 +98,10 @@ Key features:
 
 | Resource | Link |
 |----------|------|
-| Source code | [github.com/oxon1um/melodarr](https://github.com/oxon1um/melodarr) |
-| Container image | [ghcr.io/oxon1um/melodarr](https://github.com/oxon1um/melodarr/pkgs/container/melodarr) |
-| Releases | [GitHub Releases](https://github.com/oxon1um/melodarr/releases) |
-| Issues and feature requests | [GitHub Issues](https://github.com/oxon1um/melodarr/issues) |
+| Source code | [github.com/benjmarr/songarr](https://github.com/benjmarr/songarr) |
+| Container image | [ghcr.io/benjmarr/songarr](https://github.com/benjmarr/songarr/pkgs/container/songarr) |
+| Releases | [GitHub Releases](https://github.com/benjmarr/songarr/releases) |
+| Issues and feature requests | [GitHub Issues](https://github.com/benjmarr/songarr/issues) |
 
 Common use cases include Lidarr music requests, self-hosted music discovery, Jellyfin-backed
 household access, MusicBrainz-powered search, and Docker-based homelab deployments.
@@ -127,7 +127,7 @@ household access, MusicBrainz-powered search, and Docker-based homelab deploymen
 <!-- GETTING STARTED -->
 ## Getting Started
 
-The recommended deployment path is Docker Compose, which starts Melodarr, PostgreSQL,
+The recommended deployment path is Docker Compose, which starts Songarr, PostgreSQL,
 and Redis together.
 
 ### Prerequisites
@@ -144,8 +144,8 @@ and Redis together.
 
 1. Clone the repo
    ```sh
-   git clone https://github.com/oxon1um/melodarr.git
-   cd melodarr
+   git clone https://github.com/benjmarr/songarr.git
+   cd songarr
    ```
 
 2. Create a `.env` file and set `SESSION_SECRET`
@@ -158,13 +158,13 @@ and Redis together.
    docker compose up -d
    ```
 
-   The included Compose file pins the Melodarr image to `v0.1.0-alpha3`. Update the image tag
-   when upgrading to a newer release.
+   The included Compose file uses the `latest` Songarr image. Pin a release tag (for example
+   `ghcr.io/benjmarr/songarr:<version>`) if you prefer controlled upgrades.
 
    Docker startup runs checked-in Prisma migrations with `prisma migrate deploy`. New installs
    start from an empty database and apply the bundled initial migration automatically.
 
-4. Open Melodarr
+4. Open Songarr
    ```sh
    http://localhost:30000
    ```
@@ -233,30 +233,30 @@ Default Docker port mapping:
 
 ### TrueNAS Scale
 
-1. Create a dataset for persistent storage, such as `/mnt/pool/apps/melodarr/`.
+1. Create a dataset for persistent storage, such as `/mnt/pool/apps/songarr/`.
 2. In TrueNAS Apps, select **Custom App**.
 3. Set the required environment variables.
-4. Map `/mnt/pool/apps/melodarr/postgres` to `/var/lib/postgresql` for PostgreSQL.
-5. Map `/mnt/pool/apps/melodarr/redis` to `/data` for Redis.
+4. Map `/mnt/pool/apps/songarr/postgres` to `/var/lib/postgresql` for PostgreSQL.
+5. Map `/mnt/pool/apps/songarr/redis` to `/data` for Redis.
 
 ### Upgrading existing alpha installs
 
-Melodarr uses Prisma migrations at container startup. If you ran an early alpha build that created
+Songarr uses Prisma migrations at container startup. If you ran an early alpha build that created
 tables with `prisma db push` before migrations were added, the first upgrade can fail with Prisma
 `P3005` because the existing database is not empty and has no migration history yet.
 
 This is a one-time baseline step for those existing databases only. New empty deployments do not
 need it.
 
-Run this against the same Docker network and database credentials used by your Melodarr stack, then
+Run this against the same Docker network and database credentials used by your Songarr stack, then
 restart the app container:
 
 ```sh
 docker run --rm \
-  --network <melodarr-network> \
+  --network <songarr-network> \
   --entrypoint npx \
   -e DATABASE_URL='postgresql://melodarr:melodarr@db:5432/melodarr?schema=public' \
-  ghcr.io/oxon1um/melodarr:v0.1.0-alpha3 \
+  ghcr.io/benjmarr/songarr:latest \
   prisma migrate resolve --applied 20260428100000_init
 ```
 
@@ -317,7 +317,7 @@ Docker startup applies checked-in Prisma migrations with `prisma migrate deploy`
 the app.
 
 For request status sync and discover-home freshness, make sure your local app can reach the
-same Lidarr instance configured in Melodarr settings.
+same Lidarr instance configured in Songarr settings.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -326,7 +326,7 @@ same Lidarr instance configured in Melodarr settings.
 <!-- ROADMAP -->
 ## Roadmap
 
-See the [open issues](https://github.com/oxon1um/melodarr/issues) for proposed features
+See the [open issues](https://github.com/benjmarr/songarr/issues) for proposed features
 and known issues.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -367,14 +367,14 @@ Distributed under the MIT License. See [LICENSE](LICENSE) for details.
 
 
 <!-- MARKDOWN LINKS & IMAGES -->
-[contributors-shield]: https://img.shields.io/github/contributors/oxon1um/melodarr.svg?style=for-the-badge
-[contributors-url]: https://github.com/oxon1um/melodarr/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/oxon1um/melodarr.svg?style=for-the-badge
-[forks-url]: https://github.com/oxon1um/melodarr/network/members
-[stars-shield]: https://img.shields.io/github/stars/oxon1um/melodarr.svg?style=for-the-badge
-[stars-url]: https://github.com/oxon1um/melodarr/stargazers
-[issues-shield]: https://img.shields.io/github/issues/oxon1um/melodarr.svg?style=for-the-badge
-[issues-url]: https://github.com/oxon1um/melodarr/issues
+[contributors-shield]: https://img.shields.io/github/contributors/benjmarr/songarr.svg?style=for-the-badge
+[contributors-url]: https://github.com/benjmarr/songarr/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/benjmarr/songarr.svg?style=for-the-badge
+[forks-url]: https://github.com/benjmarr/songarr/network/members
+[stars-shield]: https://img.shields.io/github/stars/benjmarr/songarr.svg?style=for-the-badge
+[stars-url]: https://github.com/benjmarr/songarr/stargazers
+[issues-shield]: https://img.shields.io/github/issues/benjmarr/songarr.svg?style=for-the-badge
+[issues-url]: https://github.com/benjmarr/songarr/issues
 [Next.js]: https://img.shields.io/badge/next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white
 [Next-url]: https://nextjs.org/
 [React.js]: https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB

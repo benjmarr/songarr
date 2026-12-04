@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { isProduction } from "@/lib/env";
 import { getEffectiveAppUrl } from "@/lib/runtime/app-config";
 
-export const SESSION_COOKIE = "melodarr_session";
+export const SESSION_COOKIE = "songarr_session";
 const SESSION_TTL_DAYS = 14;
 
 const shouldUseSecureCookies = async (): Promise<boolean> => {

@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/oxon1um/melodarr:v0.1.0-alpha3
+    image: ghcr.io/benjmarr/songarr:latest
     restart: unless-stopped
     ports:
       - "30000:3000"
@@ -24,7 +24,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-melodarr}
     # For persistent host path (e.g., TrueNAS), uncomment below:
     # volumes:
-    #   - /mnt/pool/apps/melodarr/postgres:/var/lib/postgresql
+    #   - /mnt/pool/apps/songarr/postgres:/var/lib/postgresql
     volumes:
       - melodarr_postgres:/var/lib/postgresql
 
@@ -33,7 +33,7 @@ services:
     restart: always
     # For persistent host path (e.g., TrueNAS), uncomment below:
     # volumes:
-    #   - /mnt/pool/apps/melodarr/redis:/data
+    #   - /mnt/pool/apps/songarr/redis:/data
     volumes:
       - melodarr_redis:/data
 

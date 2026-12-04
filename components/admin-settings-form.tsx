@@ -224,7 +224,7 @@ export function AdminSettingsForm() {
   return (
     <Card className="space-y-8">
       <div className="space-y-1 pb-2">
-        <h1 className="font-brand text-3xl font-semibold tracking-tight">Configure Melodarr</h1>
+        <h1 className="font-brand text-3xl font-semibold tracking-tight">Configure Songarr</h1>
         <p className="text-sm text-muted">
           Connect Lidarr and Jellyfin, set request defaults, and manage account access.
         </p>
@@ -248,7 +248,7 @@ export function AdminSettingsForm() {
                 value={state.appUrl ?? ""}
                 onChange={(event) => setState((prev) => ({ ...prev, appUrl: event.target.value }))}
                 className="field"
-                placeholder="https://melodarr.example.com"
+                placeholder="https://songarr.example.com"
               />
             </label>
           </section>

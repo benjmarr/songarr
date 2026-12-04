@@ -1,16 +1,16 @@
 {
-  "name": "melodarr",
+  "name": "songarr",
   "version": "0.1.0-alpha3",
   "private": true,
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/oxon1um/melodarr.git"
+    "url": "git+https://github.com/benjmarr/songarr.git"
   },
   "bugs": {
-    "url": "https://github.com/oxon1um/melodarr/issues"
+    "url": "https://github.com/benjmarr/songarr/issues"
   },
-  "homepage": "https://github.com/oxon1um/melodarr#readme",
+  "homepage": "https://github.com/benjmarr/songarr#readme",
   "type": "module",
   "scripts": {
     "dev": "next dev",

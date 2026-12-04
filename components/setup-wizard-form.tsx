@@ -64,7 +64,7 @@ export function SetupWizardForm() {
           </svg>
         </div>
         <h1 className="font-display text-3xl font-semibold tracking-tight text-accent">
-          Welcome to Melodarr
+          Welcome to Songarr
         </h1>
         <p className="text-muted max-w-sm mx-auto">
           Create your administrator account to get started. You can configure integrations after setup.

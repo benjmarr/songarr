@@ -58,7 +58,7 @@ type DiscoverHistoryState = {
   };
 };
 
-const DISCOVER_SNAPSHOT_STORAGE_KEY = "melodarr:discover-snapshot";
+const DISCOVER_SNAPSHOT_STORAGE_KEY = "songarr:discover-snapshot";
 
 type ArtistRouteInput = {
   artistName: string;

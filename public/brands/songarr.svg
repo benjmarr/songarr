@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Songarr logo">
+  <defs>
+    <linearGradient id="songarr-gold" x1="196" y1="146" x2="828" y2="878" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd24d"/>
+      <stop offset="0.48" stop-color="#ffb300"/>
+      <stop offset="1" stop-color="#f59b00"/>
+    </linearGradient>
+    <filter id="songarr-shadow" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="#000" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+  <g filter="url(#songarr-shadow)" fill="none" stroke="#050505" stroke-linecap="round">
+    <path stroke-width="88" d="M229.4 653.5a345 345 0 1 1 565.2 0"/>
+    <path stroke-width="124" d="M624 380A118 118 0 1 0 512 552A118 118 0 1 1 400 724"/>
+    <ellipse cx="392" cy="736" rx="96" ry="78" transform="rotate(-25 392 736)" fill="#050505" stroke="none"/>
+  </g>
+  <g fill="none" stroke="url(#songarr-gold)" stroke-linecap="round">
+    <path stroke-width="60" d="M229.4 653.5a345 345 0 1 1 565.2 0"/>
+    <path stroke-width="96" d="M624 380A118 118 0 1 0 512 552A118 118 0 1 1 400 724"/>
+  </g>
+  <ellipse cx="392" cy="736" rx="82" ry="64" transform="rotate(-25 392 736)" fill="url(#songarr-gold)"/>
+</svg>
