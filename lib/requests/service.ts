@@ -207,11 +207,14 @@ const resolveRequestedAlbumWithRetries = async (
 
 export const syncSubmittedAlbumRequests = async () => {
   const { client, config } = await getLidarrClientOrThrow();
+  // Client calls return null/[] when Lidarr is down; never time requests out then
+  if (!(await client.isAvailable())) return [];
   return trackAlbumRequests(client, timeLimitRange(config), new Date());
 };
 
 export const runRequestTracking = async (now = new Date()) => {
   const { client, config } = await getLidarrClientOrThrow();
+  if (!(await client.isAvailable())) return;
   const range = timeLimitRange(config);
   await trackAlbumRequests(client, range, now);
   await trackArtistRequests(client, range, now);

@@ -128,6 +128,14 @@ describe("trackAlbumRequests", () => {
     expect(notifyRequestEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: "ready" }));
   });
 
+  it("does not fail an overdue album when Lidarr returns null (outage)", async () => {
+    req.findMany.mockResolvedValue([album({ submittedAt: ago(100) })]);
+    client.getAlbumById.mockResolvedValue(null);
+    expect(await run()).toEqual([]);
+    expect(req.updateMany).not.toHaveBeenCalled();
+    expect(notifyRequestEvent).not.toHaveBeenCalled();
+  });
+
   it("skips a request when Lidarr throws and continues", async () => {
     req.findMany.mockResolvedValue([album({ id: "bad" }), album({ id: "good" })]);
     client.getAlbumById.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ id: 99 });

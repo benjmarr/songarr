@@ -21,6 +21,7 @@ const clientInstance = {
   getAlbumsByArtistForeignId: vi.fn(),
   getAlbumById: vi.fn(),
   isAlbumFullyAvailable: vi.fn(),
+  isAvailable: vi.fn(),
   setAlbumsMonitored: vi.fn(),
   triggerAlbumSearch: vi.fn(),
   addAlbum: vi.fn()
@@ -230,6 +231,7 @@ describe("request service", () => {
       timeLimitMaxDays: 30
     });
 
+    clientInstance.isAvailable.mockResolvedValue(true);
     clientInstance.getAlbumById.mockResolvedValue({
       id: 99,
       title: "1984",
@@ -277,6 +279,7 @@ describe("request service", () => {
       timeLimitMaxDays: 30
     });
 
+    clientInstance.isAvailable.mockResolvedValue(true);
     clientInstance.getAlbumById.mockResolvedValue({
       id: 44,
       title: "1984",
@@ -374,4 +377,21 @@ describe("request service", () => {
       })
     });
   });
+
+  it.each(["syncSubmittedAlbumRequests", "runRequestTracking"] as const)(
+    "%s does nothing while Lidarr is unreachable",
+    async (fn) => {
+      getRuntimeConfig.mockResolvedValue({
+        lidarrUrl: "http://lidarr", lidarrApiKey: "k", timeLimitMinHours: 6, timeLimitMaxDays: 30
+      });
+      clientInstance.isAvailable.mockResolvedValue(false);
+
+      const service = await import("../lib/requests/service");
+      await service[fn]();
+
+      expect(prismaRequest.findMany).not.toHaveBeenCalled();
+      expect(prismaRequest.updateMany).not.toHaveBeenCalled();
+      expect(notifyRequestEvent).not.toHaveBeenCalled();
+    }
+  );
 });

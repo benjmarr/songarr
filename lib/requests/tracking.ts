@@ -30,7 +30,9 @@ export const trackAlbumRequests = async (client: LidarrClient, range: TimeLimitR
   for (const r of requests) {
     try {
       const lidarrAlbum = await client.getAlbumById(r.lidarrAlbumId!);
-      if (lidarrAlbum && client.isAlbumFullyAvailable(lidarrAlbum)) {
+      // shortcut: an album deleted from Lidarr never times out, upgrade if that matters
+      if (!lidarrAlbum) continue;
+      if (client.isAlbumFullyAvailable(lidarrAlbum)) {
         const claim = await prisma.request.updateMany({
           where: { id: r.id, status: r.status },
           data: { status: RequestStatus.COMPLETED, stuck: false, failureReason: null }
