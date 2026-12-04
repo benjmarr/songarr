@@ -1911,6 +1911,69 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
     ]);
   });
 
+  it("lists only one release's tracks when the album has many editions", async () => {
+    const track = (name: string, medium: number, position: number) => ({
+      TrackName: name, MediumNumber: medium, TrackPosition: position, TrackNumber: String(position), Id: `${name}-${medium}-${position}-${Math.random()}`
+    });
+    const standard = (date: string) => ({
+      Status: "Official", ReleaseDate: date, TrackCount: 3,
+      Tracks: [track("Speak to Me", 1, 1), track("Breathe", 1, 2), track("Time", 1, 3)]
+    });
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/album")) return Promise.resolve(jsonResponse([]));
+      if (url.startsWith("https://api.lidarr.audio/api/v0.4/album/album-editions")) {
+        return Promise.resolve(jsonResponse({
+          Id: "album-editions",
+          Title: "The Dark Side of the Moon",
+          ArtistName: "Pink Floyd",
+          Releases: [
+            { Status: "Bootleg", ReleaseDate: "1999-01-01", TrackCount: 1, Tracks: [track("Speak to Me (Quad version)", 1, 1)] },
+            {
+              Status: "Official", ReleaseDate: "2003-01-01", TrackCount: 4,
+              Tracks: [track("Speak to Me", 1, 1), track("Breathe", 1, 2), track("Speak to Me (Live at Wembley 1974)", 2, 1), track("Time (Live)", 2, 2)]
+            },
+            standard("1973-03-01"),
+            standard("1993-01-01")
+          ]
+        }));
+      }
+      if (url.startsWith("http://lidarr/")) return Promise.resolve(jsonResponse([]));
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const tracks = await new LidarrClient("http://lidarr", "test-key").getAlbumTracks("album-editions");
+
+    expect(tracks.map((item) => `${item.trackNumber} ${item.title}`)).toEqual(["1 Speak to Me", "2 Breathe", "3 Time"]);
+  });
+
+  it("keeps disc order for a multi-disc release", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/album")) return Promise.resolve(jsonResponse([]));
+      if (url.startsWith("https://api.lidarr.audio/api/v0.4/album/album-two-discs")) {
+        return Promise.resolve(jsonResponse({
+          Id: "album-two-discs", Title: "Double", ArtistName: "Band",
+          Releases: [{
+            Status: "Official", TrackCount: 4,
+            Tracks: [
+              { TrackName: "A", MediumNumber: 1, TrackPosition: 1, Id: "a" },
+              { TrackName: "B", MediumNumber: 1, TrackPosition: 2, Id: "b" },
+              { TrackName: "C", MediumNumber: 2, TrackPosition: 1, Id: "c" },
+              { TrackName: "D", MediumNumber: 2, TrackPosition: 2, Id: "d" }
+            ]
+          }]
+        }));
+      }
+      if (url.startsWith("http://lidarr/")) return Promise.resolve(jsonResponse([]));
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const tracks = await new LidarrClient("http://lidarr", "test-key").getAlbumTracks("album-two-discs");
+
+    expect(tracks.map((item) => item.title)).toEqual(["A", "B", "C", "D"]);
+  });
+
   it("hydrates untracked album tracks from album lookup search payload arrays when artist context is available", async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);

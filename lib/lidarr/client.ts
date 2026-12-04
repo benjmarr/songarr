@@ -867,6 +867,39 @@ const artistAlbumToSearchResult = (album: LidarrArtistAlbum): LidarrAlbumSearchR
   images: album.images
 });
 
+const releaseTrackList = (release: Record<string, unknown>): unknown[] => {
+  const tracks = release.Tracks ?? release.tracks;
+  if (Array.isArray(tracks)) return tracks;
+  const media = release.Media ?? release.media;
+  if (!Array.isArray(media)) return [];
+  return media.flatMap((medium) => {
+    const mediumTracks = asRecord(medium)?.Tracks ?? asRecord(medium)?.tracks;
+    return Array.isArray(mediumTracks) ? mediumTracks : [];
+  });
+};
+
+// The standard edition: an official release with the most common track count, earliest first
+const pickRepresentativeRelease = (rawReleases: unknown[]): Record<string, unknown> | null => {
+  const releases = rawReleases
+    .map((release) => asRecord(release))
+    .filter((release): release is Record<string, unknown> => release !== null && releaseTrackList(release).length > 0);
+  if (releases.length === 0) return null;
+
+  const official = releases.filter((release) => pickString(release, "Status", "status")?.toLowerCase() === "official");
+  const candidates = official.length > 0 ? official : releases;
+  const countFrequency = new Map<number, number>();
+  for (const release of candidates) {
+    const count = releaseTrackList(release).length;
+    countFrequency.set(count, (countFrequency.get(count) ?? 0) + 1);
+  }
+  const dateOf = (release: Record<string, unknown>) => pickString(release, "ReleaseDate", "releaseDate") ?? "9999";
+
+  return [...candidates].sort((left, right) =>
+    (countFrequency.get(releaseTrackList(right).length) ?? 0) - (countFrequency.get(releaseTrackList(left).length) ?? 0)
+    || dateOf(left).localeCompare(dateOf(right))
+  )[0];
+};
+
 const trackIdentityKey = (track: LidarrSongSearchResult): string =>
   track.foreignSongId
   ?? `${normalizeText(track.title) ?? track.title}:${track.trackNumber ?? 0}:${normalizeText(track.artistName) ?? track.artistName}`;
@@ -1603,45 +1636,11 @@ export class LidarrClient {
           ? payload.Tracks
         : [];
 
-    const releaseTracks = Array.isArray(payload.releases)
-      ? payload.releases.flatMap((release) => {
-          const item = asRecord(release);
-          const tracks = item?.Tracks ?? item?.tracks;
-          if (Array.isArray(tracks)) {
-            return tracks;
-          }
-
-          const media = item?.Media ?? item?.media;
-          if (!Array.isArray(media)) {
-            return [];
-          }
-
-          return media.flatMap((medium) => {
-            const mediumItem = asRecord(medium);
-            const mediumTracks = mediumItem?.Tracks ?? mediumItem?.tracks;
-            return Array.isArray(mediumTracks) ? mediumTracks : [];
-          });
-        })
-      : Array.isArray(payload.Releases)
-        ? payload.Releases.flatMap((release) => {
-            const item = asRecord(release);
-            const tracks = item?.Tracks ?? item?.tracks;
-            if (Array.isArray(tracks)) {
-              return tracks;
-            }
-
-            const media = item?.Media ?? item?.media;
-            if (!Array.isArray(media)) {
-              return [];
-            }
-
-            return media.flatMap((medium) => {
-              const mediumItem = asRecord(medium);
-              const mediumTracks = mediumItem?.Tracks ?? mediumItem?.tracks;
-              return Array.isArray(mediumTracks) ? mediumTracks : [];
-            });
-          })
-        : [];
+    // An album has many releases (editions: remasters, box sets, vinyl, bootlegs). Merging them all
+    // listed every edition's "track 1" and its live/quad bonus tracks, so list one release only
+    const releases = Array.isArray(payload.releases) ? payload.releases : Array.isArray(payload.Releases) ? payload.Releases : [];
+    const release = pickRepresentativeRelease(releases);
+    const releaseTracks = release ? releaseTrackList(release) : [];
 
     const rawTracks = directTracks.length > 0 ? directTracks : releaseTracks;
 
@@ -1679,7 +1678,10 @@ export class LidarrClient {
         tracks.push(track);
       }
       return tracks;
-    }, []).sort((left, right) => (left.trackNumber ?? Number.MAX_SAFE_INTEGER) - (right.trackNumber ?? Number.MAX_SAFE_INTEGER));
+    }, []).sort((left, right) =>
+      // a release's tracks are already in disc order; sorting by number would interleave the discs
+      directTracks.length > 0 ? (left.trackNumber ?? Number.MAX_SAFE_INTEGER) - (right.trackNumber ?? Number.MAX_SAFE_INTEGER) : 0
+    );
   }
 
   private splitAlbumResultsByGroup(albums: LidarrAlbumSearchResult[]): Pick<LidarrDiscoverSearchResult, "albums" | "singles"> {
