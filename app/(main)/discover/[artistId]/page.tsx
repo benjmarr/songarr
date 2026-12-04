@@ -6,6 +6,7 @@ import { useParams, usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { CoverImage } from "@/components/ui/cover-image";
+import { PhoneReleaseRow } from "@/components/discover/release-card";
 import { IconAlbum, IconChevronDown, IconCheck, IconDownload, IconGrid, IconList } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast-provider";
 import {
@@ -346,10 +347,11 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
     artistParams.set("view", viewMode);
   }
   const artistHref = (`/discover/${encodeURIComponent(artist.foreignArtistId ?? artistId)}?${artistParams.toString()}`) as Route;
+  // Desktop only; phones always get the row list
   const releaseGridClassName =
     viewMode === "grid"
-      ? ARTIST_RELEASE_GRID_CLASS_NAME
-      : "space-y-4";
+      ? `hidden md:grid ${ARTIST_RELEASE_GRID_CLASS_NAME.replace(/^grid /, "")}`
+      : "hidden space-y-4 md:block";
 
   return (
     <div className="page-enter space-y-7">
@@ -362,7 +364,28 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
         </a>
       </div>
 
-      <section className="grid items-start gap-6 xl:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+      <section className="space-y-3 md:hidden">
+        <div className="flex items-center gap-4">
+          <CoverImage
+            alt={artist.artistName}
+            src={image}
+            sizes="84px"
+            className="relative h-[84px] w-[84px] shrink-0 overflow-hidden rounded-full border border-[var(--edge)] bg-panel-2"
+            imageClassName="object-cover object-center"
+          />
+          <div className="min-w-0">
+            <p className="font-brand text-2xl font-semibold leading-tight tracking-tight">{artist.artistName}</p>
+            {availableCount > 0 ? (
+              <p className="mt-1 text-xs text-muted">
+                <span className="text-success">✓</span> {availableCount} release{availableCount === 1 ? "" : "s"} available
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <p className="line-clamp-2 text-sm leading-relaxed text-muted">{artist.overview ?? "No description available."}</p>
+      </section>
+
+      <section className="hidden items-start gap-6 md:grid xl:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
         <CoverImage
           alt={artist.artistName}
           src={image}
@@ -445,7 +468,7 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="hidden items-center gap-2 md:flex">
           <button
             type="button"
             onClick={() => setViewMode("grid")}
@@ -476,6 +499,33 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
 
         {displayedAlbums.length > 0 ? (
           <>
+            <div className="divide-y divide-[var(--edge)] md:hidden">
+              {visibleAlbums.map((album) => {
+                const key = albumKey(album);
+                const requestKey = `album:${key}`;
+                return (
+                  <PhoneReleaseRow
+                    key={`phone-${requestKey}`}
+                    release={{ ...album, artistName: album.artistName ?? artist.artistName }}
+                    kind="album"
+                    href={`/discover/${encodeURIComponent(artist.foreignArtistId ?? artistId)}/${encodeURIComponent(album.foreignAlbumId ?? key)}?artistName=${encodeURIComponent(artist.artistName)}&from=${encodeURIComponent(artistHref)}` as Route}
+                    image={chooseImage(album.images)}
+                    submitting={submitting === requestKey}
+                    onRequest={() =>
+                      void requestAlbum(
+                        {
+                          title: album.title,
+                          artistName: album.artistName ?? artist.artistName,
+                          foreignArtistId: album.foreignArtistId,
+                          foreignAlbumId: album.foreignAlbumId
+                        },
+                        requestKey
+                      )
+                    }
+                  />
+                );
+              })}
+            </div>
             <div className={releaseGridClassName}>
               {visibleAlbums.map((album, index) => {
                 const key = albumKey(album);
@@ -579,6 +629,33 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
 
         {displayedSingles.length > 0 ? (
           <>
+            <div className="divide-y divide-[var(--edge)] md:hidden">
+              {visibleSingles.map((single) => {
+                const key = albumKey(single);
+                const requestKey = `single:${key}`;
+                return (
+                  <PhoneReleaseRow
+                    key={`phone-${requestKey}`}
+                    release={{ ...single, artistName: single.artistName ?? artist.artistName }}
+                    kind="single"
+                    href={`/discover/${encodeURIComponent(artist.foreignArtistId ?? artistId)}/${encodeURIComponent(single.foreignAlbumId ?? key)}?artistName=${encodeURIComponent(artist.artistName)}&from=${encodeURIComponent(artistHref)}` as Route}
+                    image={chooseImage(single.images)}
+                    submitting={submitting === requestKey}
+                    onRequest={() =>
+                      void requestAlbum(
+                        {
+                          title: single.title,
+                          artistName: single.artistName ?? artist.artistName,
+                          foreignArtistId: single.foreignArtistId,
+                          foreignAlbumId: single.foreignAlbumId
+                        },
+                        requestKey
+                      )
+                    }
+                  />
+                );
+              })}
+            </div>
             <div className={releaseGridClassName}>
               {visibleSingles.map((single, index) => {
                 const key = albumKey(single);

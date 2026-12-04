@@ -73,32 +73,8 @@ export function ReleaseCard({ release, kind, href, image, submitting, onRequest,
 
   return (
     <article className={RELEASE_CARD_CLASS_NAME} style={{ animationDelay: `${animationDelayMs}ms` }}>
-      {/* Phone row */}
-      <div className="flex min-h-14 items-center gap-3 md:hidden">
-        {href ? (
-          <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
-            <PhoneRowBody release={release} image={image} year={year} />
-          </Link>
-        ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <PhoneRowBody release={release} image={image} year={year} />
-          </div>
-        )}
-        {release.hasFiles ? (
-          <span className="badge-available shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold">✓ Have it</span>
-        ) : (
-          <button
-            type="button"
-            onClick={onRequest}
-            disabled={requestDisabled}
-            aria-label={requestLabel}
-            title={requestTitle}
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3 text-xs font-semibold text-accent transition-colors disabled:opacity-50"
-          >
-            {submitting ? <Spinner /> : null}
-            {release.isTracked ? "Requested" : "Request"}
-          </button>
-        )}
+      <div className="md:hidden">
+        <PhoneReleaseRow release={release} kind={kind} href={href} image={image} submitting={submitting} onRequest={onRequest} />
       </div>
 
       {/* Desktop card (unchanged look) */}
@@ -167,6 +143,42 @@ export function ReleaseCard({ release, kind, href, image, submitting, onRequest,
         </div>
       </div>
     </article>
+  );
+}
+
+type PhoneReleaseRowProps = Omit<Props, "animationDelayMs">;
+
+// Phone list row for a release: small cover, title and year, and a Request pill or "✓ Have it"
+export function PhoneReleaseRow({ release, kind, href, image, submitting, onRequest }: PhoneReleaseRowProps) {
+  const year = getReleaseYearLabel(release.releaseDate);
+
+  return (
+    <div className="flex min-h-14 items-center gap-3">
+      {href ? (
+        <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
+          <PhoneRowBody release={release} image={image} year={year} />
+        </Link>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <PhoneRowBody release={release} image={image} year={year} />
+        </div>
+      )}
+      {release.hasFiles ? (
+        <span className="badge-available shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold">✓ Have it</span>
+      ) : (
+        <button
+          type="button"
+          onClick={onRequest}
+          disabled={submitting || Boolean(release.isTracked)}
+          aria-label={`Request ${release.title}`}
+          title={getQuickRequestTitle(release, kind)}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3 text-xs font-semibold text-accent transition-colors disabled:opacity-50"
+        >
+          {submitting ? <Spinner /> : null}
+          {release.isTracked ? "Requested" : "Request"}
+        </button>
+      )}
+    </div>
   );
 }
 
