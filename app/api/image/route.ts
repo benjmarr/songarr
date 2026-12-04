@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { requestPinnedUrl, type ResolvedAddress } from "@/lib/http/pinned-request";
 import { verifySignedImageParams } from "@/lib/images";
+import { getJellyfinAuthHeader } from "@/lib/jellyfin/client";
 import { getRuntimeConfig } from "@/lib/settings/store";
 
 export const runtime = "nodejs";
@@ -339,7 +340,7 @@ const getUpstreamImageHeaders = (
   }
 
   if (context.jellyfinApiKey && context.jellyfinOrigin === url.origin) {
-    return { "X-Emby-Token": context.jellyfinApiKey };
+    return { Authorization: getJellyfinAuthHeader(context.jellyfinApiKey) };
   }
 
   return undefined;

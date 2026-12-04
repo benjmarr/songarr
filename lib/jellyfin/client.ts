@@ -11,10 +11,11 @@ export class JellyfinClient {
   ) {}
 
   async healthCheck(): Promise<void> {
-    const url = `${this.baseUrl.replace(/\/$/, "")}/System/Info/Public`;
+    // /System/Info (not /Info/Public) so an invalid API key fails the check
+    const url = `${this.baseUrl.replace(/\/$/, "")}/System/Info`;
     const response = await fetch(url, {
       headers: {
-        "X-Emby-Token": this.apiKey
+        Authorization: getJellyfinAuthHeader(this.apiKey)
       }
     });
 
@@ -34,9 +35,11 @@ type JellyfinAuthResponse = {
   };
 };
 
-const getAuthHeader = () => {
+// Jellyfin 12 only accepts the standard Authorization header, not X-Emby-Token / X-Emby-Authorization
+export const getJellyfinAuthHeader = (token?: string) => {
   const deviceId = "songarr-web";
-  return `MediaBrowser Client=\"Songarr\", Device=\"Web\", DeviceId=\"${deviceId}\", Version=\"0.1.0\"`;
+  const base = `MediaBrowser Client="Songarr", Device="Web", DeviceId="${deviceId}", Version="0.1.0"`;
+  return token ? `${base}, Token="${token}"` : base;
 };
 
 export const authenticateWithJellyfin = async (
@@ -50,7 +53,7 @@ export const authenticateWithJellyfin = async (
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Emby-Authorization": getAuthHeader()
+      Authorization: getJellyfinAuthHeader()
     },
     body: JSON.stringify({ Username: username, Pw: password })
   });
