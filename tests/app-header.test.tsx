@@ -75,4 +75,15 @@ describe("AppHeader", () => {
     expect(screen.queryByRole("button", { name: /navigation menu/i })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).toBeNull();
   });
+
+  it("links the username to the Account page, where notification settings live", async () => {
+    usePathname.mockReturnValue("/account");
+    const { AppHeader } = await import("../components/app-header");
+
+    render(<AppHeader user={{ username: "benj", role: "USER" }} />);
+
+    const account = screen.getByRole("link", { name: "Account settings for benj" });
+    expect(account.getAttribute("href")).toBe("/account");
+    expect(account.getAttribute("aria-current")).toBe("page");
+  });
 });
