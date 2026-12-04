@@ -3,7 +3,7 @@ const linkClassName = "inline-flex items-center gap-1 transition-colors hover:te
 // A quiet nod in the bottom-right corner: support link and source
 export function SiteFooter() {
   return (
-    <footer className="flex justify-end gap-3 px-4 pb-3 pt-6 text-[11px] text-muted opacity-70 sm:px-6">
+    <footer className="flex justify-end gap-3 px-4 pb-[calc(var(--phone-tabbar-h)+0.75rem)] pt-6 md:pb-3 text-[11px] text-muted opacity-70 sm:px-6">
       <a href="https://paypal.me/benandy" target="_blank" rel="noopener noreferrer" className={linkClassName}>
         <span aria-hidden="true">☕</span>
         Buy me a coffee

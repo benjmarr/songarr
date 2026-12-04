@@ -3,7 +3,6 @@
 import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 const usePathname = vi.fn();
 
@@ -60,36 +59,20 @@ afterEach(() => {
 });
 
 describe("AppHeader", () => {
-  it("opens mobile navigation and closes it from a selected link", async () => {
+  it("keeps the logo and desktop navigation, and leaves phone navigation to the tab bar", async () => {
     usePathname.mockReturnValue("/discover");
-    const user = userEvent.setup();
     const { AppHeader } = await import("../components/app-header");
 
     const { container } = render(<AppHeader user={{ username: "very-long-admin-username", role: "ADMIN" }} />);
 
     screen.getByRole("link", { name: "Songarr" });
-    const brandLogo = container.querySelector('a[href="/discover"] img[src="/brands/songarr.png"]');
-    expect(brandLogo).not.toBeNull();
+    expect(container.querySelector('a[href="/discover"] img[src="/brands/songarr.png"]')).not.toBeNull();
 
-    const menuButton = screen.getByRole("button", { name: "Open navigation menu" });
-    expect(menuButton.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).toBeNull();
+    const mainNavigation = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(within(mainNavigation).getByRole("link", { name: "Discover" }).getAttribute("aria-current")).toBe("page");
+    expect(within(mainNavigation).getByRole("link", { name: "Manage Requests" })).toBeDefined();
 
-    await user.click(menuButton);
-
-    expect(menuButton.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("button", { name: "Close navigation menu" })).toBe(menuButton);
-
-    const mobileNavigation = screen.getByRole("navigation", { name: "Mobile navigation" });
-    expect(within(mobileNavigation).getByRole("link", { name: "Discover" })).toBeDefined();
-    expect(within(mobileNavigation).getByRole("link", { name: "Requests" })).toBeDefined();
-    expect(within(mobileNavigation).getByRole("link", { name: "Manage Requests" })).toBeDefined();
-    expect(within(mobileNavigation).getByRole("link", { name: "Settings" })).toBeDefined();
-    expect(within(mobileNavigation).getByRole("button", { name: "Logout" })).toBeDefined();
-
-    await user.click(within(mobileNavigation).getByRole("link", { name: "Requests" }));
-
-    expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: /navigation menu/i })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).toBeNull();
   });
 });

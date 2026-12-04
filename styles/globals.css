@@ -2,6 +2,7 @@
 @config "../tailwind.config.ts";
 
 :root {
+  --phone-tabbar-h: calc(3.5rem + env(safe-area-inset-bottom));
   /* Warm dark palette — amber brand with warm stone/cream neutrals */
   --bg: #09080a;
   --bg-soft: #110f10;
