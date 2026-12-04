@@ -47,7 +47,7 @@ export function PhoneHome({ onTheWay, fresh }: Props) {
       {fresh.length ? (
         <section aria-labelledby="phone-home-fresh" className="space-y-3">
           <h2 id="phone-home-fresh" className="text-sm font-semibold text-text">New in the library</h2>
-          <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+          <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
             {fresh.map((item) => {
               const body = (
                 <>

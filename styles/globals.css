@@ -829,7 +829,7 @@ select {
 @media (max-width: 767px) {
   .phone-search-bar {
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top);
     z-index: 20;
     /* full-bleed to the screen edges, content still lined up with the page */
     margin-inline: calc(50% - 50vw);
@@ -839,5 +839,28 @@ select {
     border-radius: 0;
     background: var(--bg);
     box-shadow: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* iOS Safari zooms the whole page when an input under 16px gets focus, and stays zoomed */
+  .field {
+    font-size: 16px;
+  }
+
+  /* viewport-fit=cover lets the page run under the status bar / Dynamic Island:
+     start content below it, and keep a strip there so scrolled content never shows through */
+  body {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top);
+    background: var(--bg);
+    pointer-events: none;
+    z-index: 45;
   }
 }
