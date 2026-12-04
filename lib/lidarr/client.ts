@@ -1,6 +1,13 @@
 import { clearJsonCache, fromJsonCache, invalidateJsonCacheNamespace } from "@/lib/cache/json-cache";
 import { getCoverFallbackImages } from "@/lib/metadata/covers";
-import { isExactTitleMatch, isSameRelease, searchPopularReleases, type PopularRelease } from "@/lib/metadata/popular-releases";
+import {
+  isExactTitleMatch,
+  isSameRelease,
+  normalizeReleaseText,
+  searchPopularArtists,
+  searchPopularReleases,
+  type PopularRelease
+} from "@/lib/metadata/popular-releases";
 
 export type LidarrImage = {
   coverType?: string;
@@ -860,6 +867,39 @@ const artistAlbumToSearchResult = (album: LidarrArtistAlbum): LidarrAlbumSearchR
   images: album.images
 });
 
+const releaseTrackList = (release: Record<string, unknown>): unknown[] => {
+  const tracks = release.Tracks ?? release.tracks;
+  if (Array.isArray(tracks)) return tracks;
+  const media = release.Media ?? release.media;
+  if (!Array.isArray(media)) return [];
+  return media.flatMap((medium) => {
+    const mediumTracks = asRecord(medium)?.Tracks ?? asRecord(medium)?.tracks;
+    return Array.isArray(mediumTracks) ? mediumTracks : [];
+  });
+};
+
+// The standard edition: an official release with the most common track count, earliest first
+const pickRepresentativeRelease = (rawReleases: unknown[]): Record<string, unknown> | null => {
+  const releases = rawReleases
+    .map((release) => asRecord(release))
+    .filter((release): release is Record<string, unknown> => release !== null && releaseTrackList(release).length > 0);
+  if (releases.length === 0) return null;
+
+  const official = releases.filter((release) => pickString(release, "Status", "status")?.toLowerCase() === "official");
+  const candidates = official.length > 0 ? official : releases;
+  const countFrequency = new Map<number, number>();
+  for (const release of candidates) {
+    const count = releaseTrackList(release).length;
+    countFrequency.set(count, (countFrequency.get(count) ?? 0) + 1);
+  }
+  const dateOf = (release: Record<string, unknown>) => pickString(release, "ReleaseDate", "releaseDate") ?? "9999";
+
+  return [...candidates].sort((left, right) =>
+    (countFrequency.get(releaseTrackList(right).length) ?? 0) - (countFrequency.get(releaseTrackList(left).length) ?? 0)
+    || dateOf(left).localeCompare(dateOf(right))
+  )[0];
+};
+
 const trackIdentityKey = (track: LidarrSongSearchResult): string =>
   track.foreignSongId
   ?? `${normalizeText(track.title) ?? track.title}:${track.trackNumber ?? 0}:${normalizeText(track.artistName) ?? track.artistName}`;
@@ -1596,45 +1636,11 @@ export class LidarrClient {
           ? payload.Tracks
         : [];
 
-    const releaseTracks = Array.isArray(payload.releases)
-      ? payload.releases.flatMap((release) => {
-          const item = asRecord(release);
-          const tracks = item?.Tracks ?? item?.tracks;
-          if (Array.isArray(tracks)) {
-            return tracks;
-          }
-
-          const media = item?.Media ?? item?.media;
-          if (!Array.isArray(media)) {
-            return [];
-          }
-
-          return media.flatMap((medium) => {
-            const mediumItem = asRecord(medium);
-            const mediumTracks = mediumItem?.Tracks ?? mediumItem?.tracks;
-            return Array.isArray(mediumTracks) ? mediumTracks : [];
-          });
-        })
-      : Array.isArray(payload.Releases)
-        ? payload.Releases.flatMap((release) => {
-            const item = asRecord(release);
-            const tracks = item?.Tracks ?? item?.tracks;
-            if (Array.isArray(tracks)) {
-              return tracks;
-            }
-
-            const media = item?.Media ?? item?.media;
-            if (!Array.isArray(media)) {
-              return [];
-            }
-
-            return media.flatMap((medium) => {
-              const mediumItem = asRecord(medium);
-              const mediumTracks = mediumItem?.Tracks ?? mediumItem?.tracks;
-              return Array.isArray(mediumTracks) ? mediumTracks : [];
-            });
-          })
-        : [];
+    // An album has many releases (editions: remasters, box sets, vinyl, bootlegs). Merging them all
+    // listed every edition's "track 1" and its live/quad bonus tracks, so list one release only
+    const releases = Array.isArray(payload.releases) ? payload.releases : Array.isArray(payload.Releases) ? payload.Releases : [];
+    const release = pickRepresentativeRelease(releases);
+    const releaseTracks = release ? releaseTrackList(release) : [];
 
     const rawTracks = directTracks.length > 0 ? directTracks : releaseTracks;
 
@@ -1672,7 +1678,10 @@ export class LidarrClient {
         tracks.push(track);
       }
       return tracks;
-    }, []).sort((left, right) => (left.trackNumber ?? Number.MAX_SAFE_INTEGER) - (right.trackNumber ?? Number.MAX_SAFE_INTEGER));
+    }, []).sort((left, right) =>
+      // a release's tracks are already in disc order; sorting by number would interleave the discs
+      directTracks.length > 0 ? (left.trackNumber ?? Number.MAX_SAFE_INTEGER) - (right.trackNumber ?? Number.MAX_SAFE_INTEGER) : 0
+    );
   }
 
   private splitAlbumResultsByGroup(albums: LidarrAlbumSearchResult[]): Pick<LidarrDiscoverSearchResult, "albums" | "singles"> {
@@ -1878,6 +1887,26 @@ export class LidarrClient {
     return filterArtistSearchResults(sorted, term).map((artist) => this.withTransformedImages(artist));
   }
 
+  private async resolvePopularArtists(names: string[]): Promise<LidarrArtistSearchResult[]> {
+    const resolved = await Promise.all(
+      names.map(async (name) => {
+        const matches = await this.searchArtists(name).catch(() => []);
+        return matches.find((artist) => normalizeReleaseText(artist.artistName) === normalizeReleaseText(name)) ?? null;
+      })
+    );
+    return resolved.filter((artist): artist is LidarrArtistSearchResult => artist !== null);
+  }
+
+  private mergeArtistResults(...collections: LidarrArtistSearchResult[][]): LidarrArtistSearchResult[] {
+    const seen = new Set<string>();
+    return collections.flat().filter((artist) => {
+      const key = artist.foreignArtistId ?? normalizeReleaseText(artist.artistName);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
   private async resolvePopularReleases(releases: PopularRelease[]): Promise<LidarrAlbumSearchResult[]> {
     const resolved = await Promise.all(
       releases.map(async (release) => {
@@ -1906,13 +1935,16 @@ export class LidarrClient {
         const encoded = encodeURIComponent(term);
         const rules = await this.getReleaseFilterRules(metadataProfileId);
 
-        const [artists, albumsRaw, songsRaw, libraryAlbumsRaw, popularReleases] = await Promise.all([
+        const [lookupArtists, albumsRaw, songsRaw, libraryAlbumsRaw, popularReleases, popularArtistNames] = await Promise.all([
           this.searchArtists(term),
           this.tryRequest<unknown[]>(`/api/v1/album/lookup?term=${encoded}`),
           this.tryRequest<unknown[]>(`/api/v1/song/lookup?term=${encoded}`),
           this.getAllAlbums(),
-          searchPopularReleases(term)
+          searchPopularReleases(term),
+          searchPopularArtists(term)
         ]);
+        // Popular artists first: Lidarr's lookup misses "P!nk" for "pink" and lists obscure exact-name bands
+        const artists = this.mergeArtistResults(await this.resolvePopularArtists(popularArtistNames), lookupArtists);
         const popularAlbums = (await this.resolvePopularReleases(popularReleases))
           .filter((album) => isReleaseAllowedByRules(album, rules));
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cleanReleaseTitle, isExactTitleMatch, isSameRelease, searchPopularReleases } from "@/lib/metadata/popular-releases";
+import {
+  cleanReleaseTitle,
+  isCloseArtistName,
+  isExactTitleMatch,
+  isSameRelease,
+  searchPopularArtists,
+  searchPopularReleases
+} from "@/lib/metadata/popular-releases";
 
 const fakeFetch = (responses: Record<string, unknown>) =>
   (async <T>(url: string): Promise<T | null> => {
@@ -64,5 +71,20 @@ describe("popular releases", () => {
 
   it("returns nothing when Deezer is unavailable", async () => {
     expect(await searchPopularReleases("anything", 3, fakeFetch({}))).toEqual([]);
+  });
+
+  it("keeps artist names close to the search and drops Deezer's fuzzy extras", () => {
+    expect(isCloseArtistName("P!nk", "pink")).toBe(true);
+    expect(isCloseArtistName("Pink Floyd", "pink")).toBe(true);
+    expect(isCloseArtistName("Ed Sheeran", "pink")).toBe(false);
+    // one-character tolerance only for terms of 4+ characters
+    expect(isCloseArtistName("U3", "u2")).toBe(false);
+  });
+
+  it("returns close popular artist names in Deezer's order", async () => {
+    const fetchJson = (async <T>(): Promise<T | null> =>
+      ({ data: [{ name: "P!nk" }, { name: "Ed Sheeran" }, { name: "Pink Floyd" }] }) as T) as Parameters<typeof searchPopularArtists>[2];
+
+    expect(await searchPopularArtists("pink", 3, fetchJson)).toEqual(["P!nk", "Pink Floyd"]);
   });
 });

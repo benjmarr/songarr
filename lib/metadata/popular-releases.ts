@@ -95,3 +95,40 @@ export const searchPopularReleases = async (
     return true;
   });
 };
+
+const compactName = (value: string) => normalizeReleaseText(value).replace(/ /g, "");
+
+const editDistance = (left: string, right: string): number => {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= left.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= right.length; j += 1) {
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (left[i - 1] === right[j - 1] ? 0 : 1));
+    }
+    previous = current;
+  }
+  return previous[right.length];
+};
+
+// Deezer's artist search is fuzzy ("pink" also returns Ed Sheeran), so keep only names close to the
+// search: containing it ("Pink Floyd") or one character off ("P!nk")
+export const isCloseArtistName = (name: string, term: string): boolean => {
+  const compactTerm = compactName(term);
+  const compact = compactName(name);
+  if (!compactTerm || !compact) return false;
+  return compact.includes(compactTerm) || (compactTerm.length >= 4 && editDistance(compact, compactTerm) <= 1);
+};
+
+export const searchPopularArtists = async (
+  term: string,
+  limit = 3,
+  fetchJson: FetchJson = defaultFetchJson
+): Promise<string[]> => {
+  const artists = await fetchJson<DeezerSearch<DeezerArtist>>(
+    `https://api.deezer.com/search/artist?limit=10&q=${encodeURIComponent(term)}`
+  );
+  return (artists?.data ?? [])
+    .map((artist) => artist.name)
+    .filter((name): name is string => Boolean(name) && isCloseArtistName(name as string, term))
+    .slice(0, limit);
+};
