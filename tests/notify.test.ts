@@ -16,11 +16,8 @@ vi.mock("@/lib/crypto/secrets", () => ({
 }));
 vi.mock("nodemailer", () => ({ default: { createTransport: () => ({ sendMail }) } }));
 vi.mock("web-push", () => ({
-  default: {
-    generateVAPIDKeys: () => ({ publicKey: "pub", privateKey: "priv" }),
-    setVapidDetails: vi.fn(),
-    sendNotification
-  }
+  generateVAPIDKeys: () => ({ publicKey: "pub", privateKey: "priv" }),
+  sendNotification
 }));
 
 import { buildNotificationMessage, notifyRequestEvent } from "@/lib/notifications/notify";

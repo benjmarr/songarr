@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import { generateVAPIDKeys, sendNotification } from "web-push";
 import { prisma } from "@/lib/db/prisma";
 import { decryptText, encryptText } from "@/lib/crypto/secrets";
 import { ensureAppConfig } from "@/lib/runtime/app-config";
@@ -9,7 +9,7 @@ const FALLBACK_SUBJECT = "https://github.com/benjmarr/songarr";
 const getVapidKeys = async () => {
   let cfg = await ensureAppConfig();
   if (!cfg.vapidPublicKey || !cfg.vapidPrivateKeyEncrypted) {
-    const keys = webpush.generateVAPIDKeys();
+    const keys = generateVAPIDKeys();
     // Only the first writer wins; everyone then reads the stored pair.
     await prisma.appConfig.updateMany({
       where: { id: 1, vapidPublicKey: null },
@@ -40,7 +40,7 @@ export const sendPushToUser = async (
   await Promise.all(
     subs.map(async (sub) => {
       try {
-        await webpush.sendNotification(
+        await sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           body,
           { vapidDetails }
