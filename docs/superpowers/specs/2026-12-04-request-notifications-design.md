@@ -14,16 +14,19 @@ request is ready or has failed, and the phone Requests list should say *why* som
 - Two channels only: **email** and **web push** (phone/browser notifications). Each person opts in
   to each channel themselves.
 - Detect arrivals in the background, without anyone having the app open.
-- Treat an album that hasn't arrived after a configurable time (default **3 days**) as failed
-  ("stuck"), and still mark it ready and notify if it turns up later.
+- Treat a request that hasn't arrived within the requester's own time limit (default **3 days**,
+  allowed range set by the admin, default **6 hours – 30 days**) as failed ("stuck"), and still mark
+  it ready and notify if it turns up later.
+- Notify for **artist** requests too, per album as each arrives by default; each person can switch to
+  "first album only" or "off".
 - Show the failure reason in the phone Requests list.
 
 ## Non-goals
 
 - Discord, ntfy, Telegram, SMS, or any other channel.
 - Notifying admins about new requests or approvals.
-- Notifications for **artist** requests (they never become "ready"; only album requests are tracked).
-- Digest/batched emails, per-event preferences, quiet hours.
+- An "everything by this artist has arrived" notification (Lidarr often never finds a few albums).
+- Digest/batched emails, quiet hours, preferences beyond the ones in this doc.
 - Automatically retrying stuck downloads (Lidarr keeps monitoring on its own).
 
 ## Anti-goals
@@ -63,11 +66,24 @@ Chosen by the user: **A**, with failures defined as option **(b)**: ready + stuc
   Skips quietly while the app isn't set up or Lidarr isn't configured; logs and carries on if one run
   throws. Runs are not allowed to overlap, and dev hot-reload must not start a second timer
   (guard on `globalThis`).
-- Each run, for album requests:
+- Each run, for **album** requests:
   1. **SUBMITTED** → if Lidarr has the album fully → **COMPLETED**, notify "ready".
   2. **SUBMITTED** and submitted longer ago than the stuck limit → **FAILED** with reason
      `Not found after N days`, marked as stuck, notify "failed".
   3. **FAILED and stuck** → if Lidarr now has the album → **COMPLETED**, notify "ready".
+- Each run, for **artist** requests (SUBMITTED, COMPLETED, or FAILED-and-stuck):
+  1. Fetch the artist's albums from Lidarr and find those fully available that haven't been
+     notified for this request yet (recorded per request, e.g. a list of Lidarr album ids).
+  2. First album arrives → request becomes **COMPLETED** (shows "Ready"); stuck ones recover the same way.
+  3. Notify according to the requester's artist setting:
+     - **Every album** (default): one "ready" notification per newly arrived album, naming the album.
+     - **First album only**: only the notification for the first arrival.
+     - **Off**: none (status still updates).
+  4. Nothing has arrived within the requester's time limit → **FAILED**, stuck, `Not found after …`,
+     notify "failed" unless their artist setting is Off.
+  5. Albums that arrive later (incl. future releases Lidarr picks up) keep notifying in "every
+     album" mode for as long as the request exists. Albums already in the library when the request
+     was made are recorded at submit time and never notified.
 - The existing on-page sync (`syncSubmittedAlbumRequests`, used by Discover and the Requests API)
   must notify too, so the transition + notify lives in one shared place both call.
 - **Exactly once:** a status change counts only if a conditional update (`where status = <old>`)
@@ -81,7 +97,8 @@ Chosen by the user: **A**, with failures defined as option **(b)**: ready + stuc
 | → FAILED by the stuck rule | Yes, "failed" |
 | → FAILED when an admin approves a pending request and Lidarr refuses it | Yes, "failed" |
 | → FAILED instantly while the requester taps Request | No (shown on screen) |
-| Artist requests, ALREADY_EXISTS, REJECTED | No |
+| Artist request: each newly arrived album / first album / none | Per the requester's artist setting |
+| ALREADY_EXISTS, REJECTED | No |
 
 ### Stuck timing
 
@@ -89,8 +106,14 @@ Chosen by the user: **A**, with failures defined as option **(b)**: ready + stuc
   from `createdAt`). The stuck clock starts there, so a request that waited for approval isn't
   instantly stuck.
 - New `Request.stuck` boolean (or equivalent marker) to tell stuck failures apart from hard ones.
-- New admin setting **"Mark as failed after (days)"**, default 3, minimum 1.
-- On first deploy, album requests already SUBMITTED for longer than the limit become stuck on the
+- **Per person**, on the Account page: "Tell me a request failed if it hasn't arrived within
+  [ 3 ] [days ▾]" (hours or days). New `User` field stored in hours; default 72.
+- **Admin Settings** sets the allowed range: minimum (default **6 hours**) and maximum (default
+  **30 days**); the minimum can't be below 1 hour or above the maximum. A person's value is
+  validated against the range when saved, and clamped into it when used (so narrowing the range
+  later takes effect without editing anyone's account).
+- Failure reason text uses the unit they chose, e.g. `Not found after 6 hours` / `after 3 days`.
+- On first deploy, requests already SUBMITTED for longer than the limit become stuck on the
   first run. Nobody has notifications set up yet at that point, so nothing is sent.
 
 ### Email
@@ -101,7 +124,8 @@ Chosen by the user: **A**, with failures defined as option **(b)**: ready + stuc
   says so if it's empty). TLS: implicit on port 465, STARTTLS otherwise.
 - Email is off for everyone until SMTP is configured.
 - New `User.email` (optional). Set on the Account page; empty means no email notifications.
-- Message: subject `Ready: <Album> by <Artist>` / `Couldn't get <Album> by <Artist>`; short plain
+- Message: subject `Ready: <Album> by <Artist>` / `Couldn't get <Album> by <Artist>` (artist
+  requests that fail: `Couldn't get anything by <Artist>`); short plain
   text + simple HTML body with the reason (for failures) and a link to `<appUrl>/requests`.
 
 ### Phone / browser notifications (web push)
@@ -113,6 +137,8 @@ Chosen by the user: **A**, with failures defined as option **(b)**: ready + stuc
 - `public/sw.js` service worker: shows the notification and opens `/requests` when tapped.
 - Account page **Notifications** card:
   - Email field + Save.
+  - The time-limit setting (above).
+  - "Artist requests: notify me" → Every album (default) / First album only / Off.
   - "Turn on phone notifications" button → permission prompt → subscription saved for *this
     device*; "Turn off" removes it. A person can have several devices.
   - On iPhone Safari when not installed: a hint to Add to Home Screen first instead of the button.
