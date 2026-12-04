@@ -27,17 +27,45 @@ enum RequestType {
 }
 
 model User {
-  id             String    @id @default(cuid())
-  jellyfinUserId String?   @unique
-  username       String    @unique
-  passwordHash   String?
-  role           Role      @default(USER)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  lastLoginAt    DateTime?
-  sessions       Session[]
-  requests       Request[]
-  auditLogs      AuditLog[]
+  id                String             @id @default(cuid())
+  jellyfinUserId    String?            @unique
+  username          String             @unique
+  passwordHash      String?
+  role              Role               @default(USER)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  lastLoginAt       DateTime?
+  sessions          Session[]
+  requests          Request[]
+  auditLogs         AuditLog[]
+  email             String?
+  timeLimitValue    Int                @default(3)
+  timeLimitUnit     TimeLimitUnit      @default(DAYS)
+  artistNotifyMode  ArtistNotifyMode   @default(EVERY_ALBUM)
+  pushSubscriptions PushSubscription[]
+}
+
+enum TimeLimitUnit {
+  HOURS
+  DAYS
+}
+
+enum ArtistNotifyMode {
+  EVERY_ALBUM
+  FIRST_ALBUM
+  OFF
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Session {
@@ -65,6 +93,9 @@ model Request {
   lidarrAlbumId    Int?
   lidarrResponse   Json?
   failureReason    String?
+  submittedAt      DateTime?
+  stuck            Boolean       @default(false)
+  notifiedAlbumIds Int[]         @default([])
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
   requestedBy      User          @relation(fields: [requestedById], references: [id], onDelete: Cascade)
@@ -100,6 +131,15 @@ model AppConfig {
   lidarrMonitorMode        String?  @default("all")
   requestAutoApprove       Boolean  @default(true)
   debugMode                Boolean  @default(false)
+  smtpHost                 String?
+  smtpPort                 Int?
+  smtpUsername             String?
+  smtpPasswordEncrypted    String?
+  smtpFrom                 String?
+  vapidPublicKey           String?
+  vapidPrivateKeyEncrypted String?
+  timeLimitMinHours        Int      @default(6)
+  timeLimitMaxDays         Int      @default(30)
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 }
