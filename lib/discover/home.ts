@@ -6,7 +6,7 @@ import { LidarrClient } from "@/lib/lidarr/client";
 import { syncSubmittedAlbumRequests } from "@/lib/requests/service";
 import { getRuntimeConfig } from "@/lib/settings/store";
 
-const QUEUED_REQUEST_STATUSES: RequestStatus[] = [
+export const QUEUED_REQUEST_STATUSES: RequestStatus[] = [
   RequestStatus.PENDING,
   RequestStatus.APPROVED,
   RequestStatus.SUBMITTED
@@ -25,6 +25,27 @@ export type DiscoverHomeRelease = {
   releaseDate?: string;
   addedAt?: string;
   images?: ImageAsset[];
+};
+
+export type OnTheWayRequest = {
+  id: string;
+  requestType: "ARTIST" | "ALBUM";
+  artistName: string;
+  albumTitle: string | null;
+  status: RequestStatus;
+  createdAt: string;
+};
+
+// The phone landing screen's "Your requests": only this user's, only ones still on their way
+export const getOnTheWayRequests = async (userId: string, limit = 5): Promise<OnTheWayRequest[]> => {
+  const requests = await prisma.request.findMany({
+    where: { requestedById: userId, status: { in: QUEUED_REQUEST_STATUSES } },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: { id: true, requestType: true, artistName: true, albumTitle: true, status: true, createdAt: true }
+  });
+
+  return requests.map((request) => ({ ...request, createdAt: request.createdAt.toISOString() }));
 };
 
 export type DiscoverHomeData = {

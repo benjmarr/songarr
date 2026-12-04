@@ -7,6 +7,8 @@ import { IconCheck, IconRefresh, IconX, IconAlbum, IconUser, IconTrash } from "@
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast-provider";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { formatRelativeDay, PhoneRequestRow } from "@/components/requests/phone-request-row";
+import { getRequestStatusGroup } from "@/lib/requests/status-labels";
 
 type RequestItem = {
   id: string;
@@ -26,6 +28,22 @@ type RequestItem = {
 
 type Props = {
   admin?: boolean;
+};
+
+type PhoneFilter = "all" | "on-the-way" | "ready" | "failed";
+
+const PHONE_FILTERS: { id: PhoneFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "on-the-way", label: "On the way" },
+  { id: "ready", label: "Ready" },
+  { id: "failed", label: "Failed" }
+];
+
+// shortcut: filters only loaded pages; fetch by status group if users ever have more than a page of requests
+const matchesPhoneFilter = (status: RequestItem["status"], filter: PhoneFilter): boolean => {
+  if (filter === "all") return true;
+  const group = getRequestStatusGroup(status);
+  return filter === "failed" ? group === "failed" || group === "declined" : group === filter;
 };
 
 type RequestsPayload = {
@@ -56,6 +74,7 @@ const timestamp = (value: string) =>
 export function RequestsTable({ admin = false }: Props) {
   const toast = useToast();
   const [items, setItems] = useState<RequestItem[]>([]);
+  const [phoneFilter, setPhoneFilter] = useState<PhoneFilter>("all");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -167,7 +186,9 @@ export function RequestsTable({ admin = false }: Props) {
     await load();
   };
 
-  return (
+  const phoneItems = items.filter((item) => matchesPhoneFilter(item.status, phoneFilter));
+
+  const desktopCard = (
     <Card className="space-y-6" aria-busy={loading}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
@@ -322,6 +343,62 @@ export function RequestsTable({ admin = false }: Props) {
         onCancel={() => setDeleteId(null)}
       />
     </Card>
+  );
+
+  if (admin) {
+    return desktopCard;
+  }
+
+  return (
+    <>
+      <section className="space-y-4 md:hidden" aria-busy={loading}>
+        <h1 className="font-brand text-2xl font-semibold tracking-tight">Your requests</h1>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+          {PHONE_FILTERS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setPhoneFilter(id)}
+              aria-pressed={phoneFilter === id}
+              className={`min-h-9 shrink-0 ${phoneFilter === id ? "btn-ghost-active" : "btn-ghost"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {loading && !items.length ? (
+          <RequestListSkeleton />
+        ) : !phoneItems.length ? (
+          <div className="py-10 text-center">
+            <p className="text-sm font-medium text-muted">{items.length ? "Nothing here." : "No requests yet."}</p>
+            {!items.length ? (
+              <Link href="/discover" className="btn-primary mt-4 inline-flex">
+                Browse Music
+              </Link>
+            ) : null}
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--edge)]">
+            {phoneItems.map((item) => (
+              <PhoneRequestRow
+                key={item.id}
+                title={item.requestType === "ALBUM" && item.albumTitle ? item.albumTitle : item.artistName}
+                subtitle={`${item.artistName} · ${formatRelativeDay(item.createdAt)}`}
+                status={item.status}
+              />
+            ))}
+          </div>
+        )}
+        {hasMore ? (
+          <div className="flex justify-center">
+            <button type="button" onClick={() => void loadMore()} disabled={loadingMore} className="btn-ghost min-h-11 rounded-lg">
+              {loadingMore ? "Loading..." : "Load More"}
+            </button>
+          </div>
+        ) : null}
+      </section>
+      <div className="hidden md:block">{desktopCard}</div>
+    </>
   );
 }
 

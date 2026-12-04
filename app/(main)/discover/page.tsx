@@ -1,16 +1,16 @@
 import { DiscoverClient } from "@/components/discover-client";
 import { WelcomeTour } from "@/components/onboarding/welcome-tour";
 import { requireCurrentUser } from "@/lib/auth/server";
-import { getDiscoverHomeData } from "@/lib/discover/home";
+import { getDiscoverHomeData, getOnTheWayRequests } from "@/lib/discover/home";
 
 export default async function DiscoverPage() {
-  await requireCurrentUser();
-  const homeData = await getDiscoverHomeData();
+  const user = await requireCurrentUser();
+  const [homeData, onTheWay] = await Promise.all([getDiscoverHomeData(), getOnTheWayRequests(user.id)]);
 
   return (
     <>
       <WelcomeTour />
-      <DiscoverClient homeData={homeData} />
+      <DiscoverClient homeData={homeData} onTheWay={onTheWay} />
     </>
   );
 }

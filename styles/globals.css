@@ -2,6 +2,7 @@
 @config "../tailwind.config.ts";
 
 :root {
+  --phone-tabbar-h: calc(3.5rem + env(safe-area-inset-bottom));
   /* Warm dark palette — amber brand with warm stone/cream neutrals */
   --bg: #09080a;
   --bg-soft: #110f10;
@@ -820,5 +821,46 @@ select {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Phone search bar: drops the panel look and sticks to the top while results scroll
+   (the phone header is not sticky). Plain CSS because .panel is unlayered and beats utilities. */
+@media (max-width: 767px) {
+  .phone-search-bar {
+    position: sticky;
+    top: env(safe-area-inset-top);
+    z-index: 20;
+    /* full-bleed to the screen edges, content still lined up with the page */
+    margin-inline: calc(50% - 50vw);
+    padding: 0.5rem calc(50vw - 50%);
+    border: 0;
+    border-bottom: 1px solid var(--edge);
+    border-radius: 0;
+    background: var(--bg);
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* iOS Safari zooms the whole page when an input under 16px gets focus, and stays zoomed */
+  .field {
+    font-size: 16px;
+  }
+
+  /* viewport-fit=cover lets the page run under the status bar / Dynamic Island:
+     start content below it, and keep a strip there so scrolled content never shows through */
+  body {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top);
+    background: var(--bg);
+    pointer-events: none;
+    z-index: 45;
   }
 }

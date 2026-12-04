@@ -239,6 +239,47 @@ function AlbumDetailContent({ artistId, albumId }: AlbumDetailContentProps) {
     ? (from as Route)
     : (`/discover/${encodeURIComponent(currentArtistId)}?artistName=${encodeURIComponent(artistNameParam ?? artistName)}${from ? `&from=${encodeURIComponent(from)}` : ""}` as Route);
 
+  // Available / monitored / Request: shared by the phone and desktop headers
+  const renderRequestState = (buttonClassName: string) => (
+    <>
+      {hasFiles && (
+        <p className="inline-flex items-center gap-1.5 rounded-full badge-available-pill px-3 py-1 text-xs font-medium">
+          <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+          </svg>
+          Available
+        </p>
+      )}
+      {isTracked && !hasFiles && (
+        <p className="pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-muted">
+          Monitored
+        </p>
+      )}
+      {!isTracked && !hasFiles ? (
+        <button
+          type="button"
+          onClick={() => void requestAlbum()}
+          disabled={submitting}
+          className={buttonClassName}
+        >
+          {submitting ? (
+            <>
+              <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              Requesting...
+            </>
+          ) : (
+            <>
+              <IconDownload className="mr-2 h-4 w-4" />
+              {`Request ${releaseLabel}`}
+            </>
+          )}
+        </button>
+      ) : null}
+    </>
+  );
+
+  const trackCount = `${tracks.length} track${tracks.length === 1 ? "" : "s"}`;
+
   return (
     <div className="page-enter space-y-7">
       <div className="flex items-center gap-2">
@@ -250,7 +291,28 @@ function AlbumDetailContent({ artistId, albumId }: AlbumDetailContentProps) {
         </button>
       </div>
 
-      <section className="flex flex-col gap-6 sm:flex-row sm:items-start">
+      <section className="space-y-4 md:hidden">
+        <div className="flex items-center gap-4">
+          <CoverImage
+            alt={album.title}
+            src={image}
+            sizes="96px"
+            priority
+            className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-[var(--edge)] bg-panel-2"
+          />
+          <div className="min-w-0">
+            <p className="font-brand text-[19px] font-semibold leading-snug tracking-tight">{album.title}</p>
+            <p className="mt-1 text-xs text-muted">
+              <Link href={artistHref} className="hover:text-text">{artistName}</Link>
+              {album.releaseDate ? ` · ${new Date(album.releaseDate).getFullYear()}` : ""}
+              {tracks.length ? ` · ${trackCount}` : ""}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">{renderRequestState("btn-request min-h-11 w-full")}</div>
+      </section>
+
+      <section className="hidden flex-col gap-6 sm:flex-row sm:items-start md:flex">
         <CoverImage
           alt={album.title}
           src={image}
@@ -273,39 +335,7 @@ function AlbumDetailContent({ artistId, albumId }: AlbumDetailContentProps) {
               {new Date(album.releaseDate).getFullYear()}
             </p>
           )}
-          {hasFiles && (
-            <p className="inline-flex items-center gap-1.5 rounded-full badge-available-pill px-3 py-1 text-xs font-medium">
-              <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-              </svg>
-              Available
-            </p>
-          )}
-          {isTracked && !hasFiles && (
-            <p className="pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-muted">
-              Monitored
-            </p>
-          )}
-          {!isTracked && !hasFiles ? (
-            <button
-              type="button"
-              onClick={() => void requestAlbum()}
-              disabled={submitting}
-              className="btn-request mt-2"
-            >
-              {submitting ? (
-                <>
-                  <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                  Requesting...
-                </>
-              ) : (
-                <>
-                  <IconDownload className="mr-2 h-4 w-4" />
-                  {`Request ${releaseLabel}`}
-                </>
-              )}
-            </button>
-          ) : null}
+          {renderRequestState("btn-request mt-2")}
         </div>
       </section>
 
@@ -313,11 +343,21 @@ function AlbumDetailContent({ artistId, albumId }: AlbumDetailContentProps) {
         <div className="flex items-center gap-2">
           <IconAlbum className="h-5 w-5 text-accent" />
           <h2 className="text-xl font-semibold tracking-tight">Tracks</h2>
-          <span className="chip">{tracks.length} track{tracks.length === 1 ? "" : "s"}</span>
+          <span className="chip">{trackCount}</span>
         </div>
 
         {tracks.length > 0 ? (
-          <div className="overflow-x-auto soft-scroll rounded-xl border border-[var(--edge)] bg-panel-2">
+          <>
+          <ol className="divide-y divide-[var(--edge)] md:hidden">
+            {tracks.map((track, index) => (
+              <li key={track.foreignSongId ?? index} className="flex min-h-11 items-center gap-3 py-2 text-sm">
+                <span className="w-6 shrink-0 text-right tabular-nums text-muted">{(track.trackNumber ?? 0) || index + 1}</span>
+                <span className="min-w-0 flex-1 truncate text-text">{track.title}</span>
+                <span className="shrink-0 tabular-nums text-xs text-muted">{formatDuration(track.duration)}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="hidden overflow-x-auto soft-scroll rounded-xl border border-[var(--edge)] bg-panel-2 md:block">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-[var(--edge)] text-left text-sm text-muted">
@@ -344,6 +384,7 @@ function AlbumDetailContent({ artistId, albumId }: AlbumDetailContentProps) {
               </tbody>
             </table>
           </div>
+          </>
         ) : (
           <div className="empty-state">
             <p className="text-muted">No track information available</p>

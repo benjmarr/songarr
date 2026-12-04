@@ -121,7 +121,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
-        className="pointer-events-none fixed bottom-4 left-1/2 z-[var(--z-toast)] flex w-[min(92vw,24rem)] -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-4 sm:translate-x-0"
+        className="pointer-events-none fixed bottom-[calc(var(--phone-tabbar-h)+0.75rem)] md:bottom-4 left-1/2 z-[var(--z-toast)] flex w-[min(92vw,24rem)] -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-4 sm:translate-x-0"
         style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
       >
         {toasts.map((toast) => (

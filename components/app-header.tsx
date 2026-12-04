@@ -34,7 +34,6 @@ const adminNavItems: NavItem[] = [
 export function AppHeader({ user }: Props) {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navItems = user?.role === "ADMIN" ? [...baseNavItems, ...adminNavItems] : baseNavItems;
 
   useEffect(() => {
@@ -57,7 +56,7 @@ export function AppHeader({ user }: Props) {
 
   return (
     <header
-      className={`sticky top-0 z-30 border-b border-[var(--edge)] bg-[var(--header-bg)] backdrop-blur-xl transition-all duration-300 ${
+      className={`relative z-30 border-b md:sticky md:top-0 border-[var(--edge)] bg-[var(--header-bg)] backdrop-blur-xl transition-all duration-300 ${
         scrolled ? "py-2" : "py-4"
       }`}
     >
@@ -92,54 +91,16 @@ export function AppHeader({ user }: Props) {
               ))}
             </nav>
 
-            <div className="ml-auto flex min-w-0 items-center gap-2 text-sm text-muted sm:gap-3">
+            <div className="ml-auto hidden min-w-0 items-center gap-3 text-sm text-muted md:flex">
               <span
                 className="inline-flex min-h-8 max-w-[34vw] items-center truncate rounded-lg border border-[var(--edge)] bg-panel/50 px-2.5 py-1 text-sm text-muted sm:max-w-48 md:max-w-56"
                 title={user.username}
               >
                 {user.username}
               </span>
-              <div className="hidden md:block">
-                <LogoutButton />
-              </div>
-              <button
-                type="button"
-                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--edge)] bg-panel/70 px-3 text-sm font-medium text-text transition-colors hover:bg-[var(--hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent md:hidden"
-                aria-expanded={mobileMenuOpen}
-                aria-controls="mobile-main-navigation"
-                aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-                onClick={() => setMobileMenuOpen((open) => !open)}
-              >
-                Menu
-              </button>
+              <LogoutButton />
             </div>
 
-            {mobileMenuOpen ? (
-              <nav
-                id="mobile-main-navigation"
-                className="flex w-full flex-col gap-2 rounded-2xl border border-[var(--edge)] bg-panel/95 p-2 text-sm shadow-lg md:hidden"
-                aria-label="Mobile navigation"
-              >
-                {navItems.map(({ href, label }) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    aria-current={isActive(href) ? "page" : undefined}
-                    className={`flex min-h-11 items-center rounded-xl px-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                      isActive(href)
-                        ? "bg-accent/10 text-accent"
-                        : "text-muted hover:bg-[var(--hover-bg)] hover:text-text"
-                    }`}
-                  >
-                    {label}
-                  </Link>
-                ))}
-                <div className="border-t border-[var(--edge)] pt-2">
-                  <LogoutButton />
-                </div>
-              </nav>
-            ) : null}
           </>
         ) : null}
       </div>
