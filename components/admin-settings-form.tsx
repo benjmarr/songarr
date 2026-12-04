@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { IconCheck, IconLink, IconSave } from "@/components/ui/icons";
+import { IconCheck, IconCircleCheck, IconCircleX, IconLink, IconSave } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast-provider";
 
 type SettingsPayload = {
@@ -40,6 +40,37 @@ const defaultState: SettingsPayload = {
   debugMode: false
 };
 
+type Service = "jellyfin" | "lidarr";
+type ConnectionStatus = { ok: boolean; message?: string };
+
+const testFlag = (service: Service) => (service === "jellyfin" ? { testJellyfin: true } : { testLidarr: true });
+
+// Runs the server-side connection test; with only the test flag in the body it checks the saved settings
+const runConnectionTest = async (body: object): Promise<ConnectionStatus> => {
+  try {
+    const response = await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (response.ok) return { ok: true };
+    const payload = (await response.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, message: payload.error ?? `Connection failed (${response.status})` };
+  } catch {
+    return { ok: false, message: "Could not reach Songarr" };
+  }
+};
+
+function ConnectionMark({ service, status }: { service: string; status?: ConnectionStatus }) {
+  if (!status) return null;
+  const label = status.ok ? `${service} connected` : `${service} connection failed: ${status.message}`;
+  return (
+    <span role="img" aria-label={label} title={label} className={status.ok ? "text-success" : "text-danger"}>
+      {status.ok ? <IconCircleCheck className="h-5 w-5" /> : <IconCircleX className="h-5 w-5" />}
+    </span>
+  );
+}
+
 const defaultPasswordState: PasswordPayload = {
   currentPassword: "",
   newPassword: "",
@@ -52,7 +83,8 @@ export function AdminSettingsForm() {
   const [canManagePassword, setCanManagePassword] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [testingService, setTestingService] = useState<"jellyfin" | "lidarr" | null>(null);
+  const [testingService, setTestingService] = useState<Service | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<Partial<Record<Service, ConnectionStatus>>>({});
   const toast = useToast();
 
   useEffect(() => {
@@ -65,8 +97,19 @@ export function AdminSettingsForm() {
       };
 
       if (response.ok && payload.config) {
-        setState(payload.config);
+        const config = payload.config;
+        setState(config);
         setCanManagePassword(Boolean(payload.canManagePassword));
+        const configured: Record<Service, boolean> = {
+          jellyfin: Boolean(config.jellyfinUrl && config.jellyfinApiKey),
+          lidarr: Boolean(config.lidarrUrl && config.lidarrApiKey)
+        };
+        for (const service of ["jellyfin", "lidarr"] as const) {
+          if (!configured[service]) continue;
+          void runConnectionTest(testFlag(service)).then((status) =>
+            setConnectionStatus((prev) => ({ ...prev, [service]: status }))
+          );
+        }
       } else {
         toast.error(payload.error ?? "Failed to load settings", "Settings");
       }
@@ -186,26 +229,32 @@ export function AdminSettingsForm() {
     }
   };
 
-  const testConnection = async (service: "jellyfin" | "lidarr") => {
+  const testConnection = async (service: Service) => {
     setTestingService(service);
 
-    let ok = false;
+    let status: ConnectionStatus;
 
     try {
-      ok =
-        service === "jellyfin"
-          ? await sendUpdate({ testJellyfin: true })
-          : await sendUpdate({ testLidarr: true });
+      status = await runConnectionTest(normalizedPayload(testFlag(service)));
     } finally {
       setTestingService(null);
     }
 
-    if (ok) {
+    setConnectionStatus((prev) => ({ ...prev, [service]: status }));
+    if (status.ok) {
       toast.success(
         service === "jellyfin" ? "Jellyfin connection succeeded." : "Lidarr connection succeeded.",
         "Connection Test"
       );
+    } else {
+      toast.error(status.message ?? "Connection failed", "Connection Test");
     }
+  };
+
+  // An edited URL or key has not been tested, so drop its mark
+  const editConnection = (service: Service, patch: Partial<SettingsPayload>) => {
+    setState((prev) => ({ ...prev, ...patch }));
+    setConnectionStatus((prev) => ({ ...prev, [service]: undefined }));
   };
 
   if (loading) {
@@ -260,6 +309,7 @@ export function AdminSettingsForm() {
                   <Image src="/brands/jellyfin.svg" alt="" aria-hidden width={22} height={22} />
                 </div>
                 <h2 className="section-heading leading-none">Jellyfin</h2>
+                <ConnectionMark service="Jellyfin" status={connectionStatus.jellyfin} />
               </div>
               <button
                 type="button"
@@ -280,7 +330,7 @@ export function AdminSettingsForm() {
                   type="url"
                   value={state.jellyfinUrl ?? ""}
                   onChange={(event) =>
-                    setState((prev) => ({ ...prev, jellyfinUrl: event.target.value }))
+                    editConnection("jellyfin", { jellyfinUrl: event.target.value })
                   }
                   className="field"
                   placeholder="http://jellyfin:8096"
@@ -292,7 +342,7 @@ export function AdminSettingsForm() {
                   id="jellyfin-api-key"
                   value={state.jellyfinApiKey ?? ""}
                   onChange={(event) =>
-                    setState((prev) => ({ ...prev, jellyfinApiKey: event.target.value }))
+                    editConnection("jellyfin", { jellyfinApiKey: event.target.value })
                   }
                   className="field"
                   placeholder="Paste API key"
@@ -308,6 +358,7 @@ export function AdminSettingsForm() {
                   <Image src="/brands/lidarr.svg" alt="" aria-hidden width={22} height={22} className="h-5 w-5" />
                 </div>
                 <h2 className="section-heading leading-none">Lidarr</h2>
+                <ConnectionMark service="Lidarr" status={connectionStatus.lidarr} />
               </div>
               <button
                 type="button"
@@ -328,7 +379,7 @@ export function AdminSettingsForm() {
                     id="lidarr-url"
                     type="url"
                     value={state.lidarrUrl ?? ""}
-                    onChange={(event) => setState((prev) => ({ ...prev, lidarrUrl: event.target.value }))}
+                    onChange={(event) => editConnection("lidarr", { lidarrUrl: event.target.value })}
                     className="field"
                     placeholder="http://lidarr:8686"
                   />
@@ -339,7 +390,7 @@ export function AdminSettingsForm() {
                     id="lidarr-api-key"
                     value={state.lidarrApiKey ?? ""}
                     onChange={(event) =>
-                      setState((prev) => ({ ...prev, lidarrApiKey: event.target.value }))
+                      editConnection("lidarr", { lidarrApiKey: event.target.value })
                     }
                     className="field"
                     placeholder="Paste API key"
