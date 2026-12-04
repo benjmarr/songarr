@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { IconCheck, IconCircleCheck, IconCircleX, IconLink, IconSave } from "@/components/ui/icons";
+import { IconCheck, IconCircleCheck, IconCircleQuestion, IconCircleX, IconLink, IconSave } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast-provider";
 
 type SettingsPayload = {
@@ -61,8 +61,24 @@ const runConnectionTest = async (body: object): Promise<ConnectionStatus> => {
   }
 };
 
-function ConnectionMark({ service, status }: { service: string; status?: ConnectionStatus }) {
-  if (!status) return null;
+function ConnectionMark({
+  service,
+  status,
+  configured
+}: {
+  service: string;
+  status?: ConnectionStatus;
+  configured: boolean;
+}) {
+  if (!status) {
+    if (!configured) return null;
+    const label = `${service} connection not tested`;
+    return (
+      <span role="img" aria-label={label} title={label} className="text-warning">
+        <IconCircleQuestion className="h-5 w-5" />
+      </span>
+    );
+  }
   const label = status.ok ? `${service} connected` : `${service} connection failed: ${status.message}`;
   return (
     <span role="img" aria-label={label} title={label} className={status.ok ? "text-success" : "text-danger"}>
@@ -309,7 +325,11 @@ export function AdminSettingsForm() {
                   <Image src="/brands/jellyfin.svg" alt="" aria-hidden width={22} height={22} />
                 </div>
                 <h2 className="section-heading leading-none">Jellyfin</h2>
-                <ConnectionMark service="Jellyfin" status={connectionStatus.jellyfin} />
+                <ConnectionMark
+                  service="Jellyfin"
+                  status={connectionStatus.jellyfin}
+                  configured={Boolean(state.jellyfinUrl?.trim() && state.jellyfinApiKey?.trim())}
+                />
               </div>
               <button
                 type="button"
@@ -358,7 +378,11 @@ export function AdminSettingsForm() {
                   <Image src="/brands/lidarr.svg" alt="" aria-hidden width={22} height={22} className="h-5 w-5" />
                 </div>
                 <h2 className="section-heading leading-none">Lidarr</h2>
-                <ConnectionMark service="Lidarr" status={connectionStatus.lidarr} />
+                <ConnectionMark
+                  service="Lidarr"
+                  status={connectionStatus.lidarr}
+                  configured={Boolean(state.lidarrUrl?.trim() && state.lidarrApiKey?.trim())}
+                />
               </div>
               <button
                 type="button"

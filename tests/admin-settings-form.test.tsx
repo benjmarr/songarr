@@ -63,11 +63,12 @@ describe("AdminSettingsForm connection marks", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("drops the mark when the URL or API key is edited", async () => {
+  it("shows a yellow ? while untested: during the load check and after an edit", async () => {
     mockServer({ jellyfin: json({ ok: true }), lidarr: json({ ok: true }) });
     const { AdminSettingsForm } = await import("../components/admin-settings-form");
 
     render(<AdminSettingsForm />);
+    expect(screen.queryByRole("img", { name: "Jellyfin connected" })).toBeNull();
     await screen.findByRole("img", { name: "Jellyfin connected" });
 
     fireEvent.change(screen.getByLabelText("API Key", { selector: "#jellyfin-api-key" }), {
@@ -75,7 +76,14 @@ describe("AdminSettingsForm connection marks", () => {
     });
 
     expect(screen.queryByRole("img", { name: "Jellyfin connected" })).toBeNull();
+    expect(screen.getByRole("img", { name: "Jellyfin connection not tested" })).toBeDefined();
     expect(screen.getByRole("img", { name: "Lidarr connected" })).toBeDefined();
+
+    // With the key emptied there is nothing to test, so no mark at all
+    fireEvent.change(screen.getByLabelText("API Key", { selector: "#jellyfin-api-key" }), {
+      target: { value: "" }
+    });
+    expect(screen.queryByRole("img", { name: /^Jellyfin/ })).toBeNull();
   });
 
   it("does not check a service that is not configured", async () => {
