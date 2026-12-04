@@ -6,6 +6,7 @@ const prismaRequest = {
   findMany: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
+  updateMany: vi.fn(),
   findUnique: vi.fn()
 };
 
@@ -281,5 +282,23 @@ describe("request service", () => {
 
     expect(prismaRequest.update).not.toHaveBeenCalled();
     expect(result).toEqual([]);
+  });
+
+  it("does not send a request to Lidarr when another approver claimed it first", async () => {
+    const { approvePendingRequest } = await import("@/lib/requests/service");
+    prismaRequest.findUnique
+      .mockResolvedValueOnce({ id: "req-1", status: RequestStatus.PENDING, requestType: RequestType.ARTIST, artistName: "U2" })
+      .mockResolvedValueOnce({ id: "req-1", status: RequestStatus.SUBMITTED, requestType: RequestType.ARTIST, artistName: "U2" });
+    prismaRequest.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const result = await approvePendingRequest("req-1");
+
+    expect(result).toMatchObject({ status: RequestStatus.SUBMITTED });
+    expect(prismaRequest.updateMany).toHaveBeenCalledWith({
+      where: { id: "req-1", status: RequestStatus.PENDING },
+      data: { status: RequestStatus.APPROVED }
+    });
+    expect(clientInstance.addArtist).not.toHaveBeenCalled();
+    expect(LidarrClient).not.toHaveBeenCalled();
   });
 });

@@ -98,11 +98,6 @@ const positiveNumber = (value?: number | null) =>
 const nonEmptyText = (value?: string | null) =>
   typeof value === "string" && value.trim().length > 0 ? value : undefined;
 
-const asRecord = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-
 const toInputJsonValue = (value: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 
@@ -136,27 +131,6 @@ const matchesRequestedAlbum = (
   const sameForeignArtist = !input.foreignArtistId || album.foreignArtistId === input.foreignArtistId;
 
   return sameTitle && sameArtist && sameForeignArtist;
-};
-
-const pickResponseId = (payload: unknown, ...keys: string[]) => {
-  const item = asRecord(payload);
-  if (!item) return undefined;
-
-  for (const key of keys) {
-    const value = item[key];
-    if (typeof value === "number" && value > 0) {
-      return value;
-    }
-  }
-
-  return undefined;
-};
-
-const pickNestedResponseId = (payload: unknown, nestedKey: string, ...keys: string[]) => {
-  const item = asRecord(payload);
-  if (!item) return undefined;
-
-  return pickResponseId(item[nestedKey], ...keys);
 };
 
 const resolveRequestedAlbum = async (
@@ -420,62 +394,6 @@ const submitAlbumToLidarr = async (input: {
   };
 };
 
-export const deleteRequestFromLidarr = async (requestId: string) => {
-  const request = await prisma.request.findUnique({ where: { id: requestId } });
-  if (!request) {
-    throw new Error("Request not found");
-  }
-
-  const { client } = await getLidarrClientOrThrow();
-  const responsePayload = asRecord(request.lidarrResponse);
-  const requestArtistPayload = asRecord(responsePayload?.artist);
-
-  if (request.requestType === RequestType.ALBUM) {
-    const album = (request.lidarrAlbumId
-      ? await client.getAlbumById(request.lidarrAlbumId)
-      : null)
-      ?? (pickResponseId(responsePayload, "id") ? await client.getAlbumById(pickResponseId(responsePayload, "id")!) : null)
-      ?? (request.foreignAlbumId ? await client.getExistingAlbumByForeignId(request.foreignAlbumId) : null);
-
-    if (album?.id) {
-      await client.deleteAlbum(album.id, true);
-    }
-
-    return prisma.request.update({
-      where: { id: requestId },
-      data: {
-        lidarrArtistId: null,
-        lidarrAlbumId: null,
-        lidarrResponse: Prisma.JsonNull,
-        failureReason: null
-      }
-    });
-  }
-
-  const artist = (request.lidarrArtistId
-    ? await client.getArtistById(request.lidarrArtistId)
-    : null)
-    ?? (pickResponseId(responsePayload, "id") ? await client.getArtistById(pickResponseId(responsePayload, "id")!) : null)
-    ?? (pickNestedResponseId(responsePayload, "artist", "id") ? await client.getArtistById(pickNestedResponseId(responsePayload, "artist", "id")!) : null)
-    ?? (request.foreignArtistId ? await client.getExistingArtistByForeignId(request.foreignArtistId) : null)
-    ?? (pickResponseId(requestArtistPayload, "id") ? await client.getArtistById(pickResponseId(requestArtistPayload, "id")!) : null)
-    ?? (request.foreignArtistId ? await client.getArtistByForeignId(request.foreignArtistId, request.artistName) : null);
-
-  if (artist?.id) {
-    await client.deleteArtist(artist.id, true);
-  }
-
-  return prisma.request.update({
-    where: { id: requestId },
-      data: {
-        lidarrArtistId: null,
-        lidarrAlbumId: null,
-        lidarrResponse: Prisma.JsonNull,
-        failureReason: null
-      }
-  });
-};
-
 const createPendingArtistRequest = async (input: CreateArtistRequestInput) => {
   return prisma.request.create({
     data: {
@@ -626,10 +544,14 @@ export const approvePendingRequest = async (requestId: string) => {
     return request;
   }
 
-  await prisma.request.update({
-    where: { id: requestId },
+  // Only one approver can move PENDING -> APPROVED; whoever loses the race gets the current request back
+  const claimed = await prisma.request.updateMany({
+    where: { id: requestId, status: RequestStatus.PENDING },
     data: { status: RequestStatus.APPROVED }
   });
+  if (claimed.count === 0) {
+    return (await prisma.request.findUnique({ where: { id: requestId } })) ?? request;
+  }
 
   try {
     if (request.requestType === RequestType.ALBUM) {

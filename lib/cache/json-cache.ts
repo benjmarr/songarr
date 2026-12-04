@@ -1,3 +1,4 @@
+import { pruneMemoryStore } from "@/lib/cache/bounded-store";
 import { redis } from "@/lib/db/redis";
 
 type CacheEntry = {
@@ -41,6 +42,7 @@ const getCachedMemoryValue = <T>(key: string): T | undefined => {
 };
 
 const setCachedMemoryValue = (key: string, value: unknown, ttlMs: number) => {
+  pruneMemoryStore(memoryStore, (entry) => entry.expiresAt);
   memoryStore.set(key, {
     expiresAt: Date.now() + ttlMs,
     value

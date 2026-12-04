@@ -5,10 +5,10 @@ import { requireAdmin } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
 import { jsonError, jsonOk } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
-import { approvePendingRequest, deleteRequestFromLidarr } from "@/lib/requests/service";
+import { approvePendingRequest } from "@/lib/requests/service";
 
 const updateSchema = z.object({
-  action: z.enum(["approve", "reject", "deleteFromLidarr"])
+  action: z.enum(["approve", "reject"])
 });
 
 export async function PATCH(
@@ -32,11 +32,6 @@ export async function PATCH(
       });
 
       return jsonOk({ request });
-    }
-
-    if (body.action === "deleteFromLidarr") {
-      await deleteRequestFromLidarr(id);
-      return jsonOk({ success: true });
     }
 
     const request = await approvePendingRequest(id);
