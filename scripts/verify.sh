@@ -29,7 +29,7 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   docker compose -f "$COMPOSE_FILE" up -d --wait
   STARTED_VERIFY_SERVICES=1
 
-  export DATABASE_URL="postgresql://melodarr:melodarr@localhost:55432/melodarr?schema=public"
+  export DATABASE_URL="postgresql://songarr:songarr@localhost:55432/songarr?schema=public"
   export REDIS_URL="${REDIS_URL:-redis://localhost:56379}"
 else
   export REDIS_URL="${REDIS_URL:-}"

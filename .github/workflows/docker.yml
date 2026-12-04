@@ -24,9 +24,9 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_DB: melodarr
-          POSTGRES_USER: melodarr
-          POSTGRES_PASSWORD: melodarr
+          POSTGRES_DB: songarr
+          POSTGRES_USER: songarr
+          POSTGRES_PASSWORD: songarr
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -45,7 +45,7 @@ jobs:
           - 6379:6379
 
     env:
-      DATABASE_URL: postgresql://melodarr:melodarr@localhost:5432/melodarr?schema=public
+      DATABASE_URL: postgresql://songarr:songarr@localhost:5432/songarr?schema=public
       REDIS_URL: redis://localhost:6379
       SESSION_SECRET: ci-session-secret-with-enough-entropy-for-image-signing
 

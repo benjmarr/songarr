@@ -1,7 +1,7 @@
 FROM node:20-alpine AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV DATABASE_URL=postgresql://melodarr:melodarr@db:5432/melodarr
+ENV DATABASE_URL=postgresql://songarr:songarr@db:5432/songarr
 
 FROM base AS deps
 COPY package.json package-lock.json ./

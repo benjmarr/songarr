@@ -177,11 +177,11 @@ and Redis together.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SESSION_SECRET` | - | Required. Generate with `openssl rand -hex 64` |
-| `DATABASE_URL` | `postgresql://melodarr:melodarr@db:5432/melodarr?schema=public` | PostgreSQL connection string |
+| `DATABASE_URL` | `postgresql://songarr:songarr@db:5432/songarr?schema=public` | PostgreSQL connection string |
 | `REDIS_URL` | `redis://redis:6379` | Redis connection string |
-| `POSTGRES_USER` | `melodarr` | Database username for Docker Compose |
-| `POSTGRES_PASSWORD` | `melodarr` | Database password for Docker Compose |
-| `POSTGRES_DB` | `melodarr` | Database name for Docker Compose |
+| `POSTGRES_USER` | `songarr` | Database username for Docker Compose |
+| `POSTGRES_PASSWORD` | `songarr` | Database password for Docker Compose |
+| `POSTGRES_DB` | `songarr` | Database name for Docker Compose |
 | `APP_URL` | - | Application URL for OAuth and cookies |
 | `JELLYFIN_URL` | - | Optional Jellyfin server URL for shared user login |
 | `JELLYFIN_API_KEY` | - | Optional Jellyfin API key for shared user login |
@@ -239,6 +239,20 @@ Default Docker port mapping:
 4. Map `/mnt/pool/apps/songarr/postgres` to `/var/lib/postgresql` for PostgreSQL.
 5. Map `/mnt/pool/apps/songarr/redis` to `/data` for Redis.
 
+### Migrating from Melodarr
+
+Songarr uses the same database schema as Melodarr `v0.1.0-alpha3`, so an existing Melodarr
+database works as-is. Only the defaults changed: new installs use `songarr` for the database
+name, user, password and volume names.
+
+To switch an existing Melodarr stack, change only the app image to `ghcr.io/benjmarr/songarr`
+and keep your current database settings and volumes. If you relied on the old defaults, set
+`POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` to `melodarr` in your `.env` and keep
+your existing volume names. Back up the database first.
+
+After switching, everyone is signed out once (the session cookie was renamed), and Jellyfin
+lists a new "Songarr" device.
+
 ### Upgrading existing alpha installs
 
 Songarr uses Prisma migrations at container startup. If you ran an early alpha build that created
@@ -255,7 +269,7 @@ restart the app container:
 docker run --rm \
   --network <songarr-network> \
   --entrypoint npx \
-  -e DATABASE_URL='postgresql://melodarr:melodarr@db:5432/melodarr?schema=public' \
+  -e DATABASE_URL='postgresql://songarr:songarr@db:5432/songarr?schema=public' \
   ghcr.io/benjmarr/songarr:latest \
   prisma migrate resolve --applied 20260428100000_init
 ```

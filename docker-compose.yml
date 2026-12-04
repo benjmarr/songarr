@@ -5,7 +5,7 @@ services:
     ports:
       - "30000:3000"
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-melodarr}:${POSTGRES_PASSWORD:-melodarr}@db:5432/${POSTGRES_DB:-melodarr}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-songarr}:${POSTGRES_PASSWORD:-songarr}@db:5432/${POSTGRES_DB:-songarr}?schema=public
       REDIS_URL: redis://redis:6379
       # Generate a new secret with: openssl rand -hex 64
       SESSION_SECRET: ${SESSION_SECRET:-}
@@ -19,14 +19,14 @@ services:
     image: postgres:18-alpine
     restart: always
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-melodarr}
-      POSTGRES_USER: ${POSTGRES_USER:-melodarr}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-melodarr}
+      POSTGRES_DB: ${POSTGRES_DB:-songarr}
+      POSTGRES_USER: ${POSTGRES_USER:-songarr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-songarr}
     # For persistent host path (e.g., TrueNAS), uncomment below:
     # volumes:
     #   - /mnt/pool/apps/songarr/postgres:/var/lib/postgresql
     volumes:
-      - melodarr_postgres:/var/lib/postgresql
+      - songarr_postgres:/var/lib/postgresql
 
   redis:
     image: redis:8-alpine
@@ -35,8 +35,8 @@ services:
     # volumes:
     #   - /mnt/pool/apps/songarr/redis:/data
     volumes:
-      - melodarr_redis:/data
+      - songarr_redis:/data
 
 volumes:
-  melodarr_postgres:
-  melodarr_redis:
+  songarr_postgres:
+  songarr_redis:

@@ -2,13 +2,13 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: melodarr
-      POSTGRES_USER: melodarr
-      POSTGRES_PASSWORD: melodarr
+      POSTGRES_DB: songarr
+      POSTGRES_USER: songarr
+      POSTGRES_PASSWORD: songarr
     ports:
       - "55432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U melodarr -d melodarr"]
+      test: ["CMD-SHELL", "pg_isready -U songarr -d songarr"]
       interval: 5s
       timeout: 5s
       retries: 12
