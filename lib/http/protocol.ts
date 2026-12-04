@@ -19,7 +19,9 @@ const parseSimpleProto = (value: string | null): string | null => {
   return first || null;
 };
 
-export const isHttpsRequest = async (headers: HeaderReader): Promise<boolean> => {
+// requestUrl: without proxy headers, the connection itself says http or https; the App URL can be
+// https while someone uses the plain http LAN address
+export const isHttpsRequest = async (headers: HeaderReader, requestUrl?: string): Promise<boolean> => {
   const forwardedProto = parseForwardedProto(headers.get("forwarded"));
   if (forwardedProto) {
     return forwardedProto === "https";
@@ -31,7 +33,7 @@ export const isHttpsRequest = async (headers: HeaderReader): Promise<boolean> =>
   }
 
   try {
-    return new URL(await getEffectiveAppUrl()).protocol === "https:";
+    return new URL(requestUrl ?? (await getEffectiveAppUrl())).protocol === "https:";
   } catch {
     return false;
   }

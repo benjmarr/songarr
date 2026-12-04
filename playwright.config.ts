@@ -23,6 +23,7 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     env: {
       ...process.env,
+      E2E_SMOKE: "1",
       APP_URL: process.env.APP_URL ?? baseURL,
       LIDARR_URL: process.env.PLAYWRIGHT_LIDARR_URL ?? `http://127.0.0.1:${imageUpstreamPort}`,
       SESSION_SECRET: process.env.SESSION_SECRET ?? "playwright-test-session-secret-with-enough-entropy-for-ci",

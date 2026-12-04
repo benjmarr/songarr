@@ -3,20 +3,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { Role, User } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { isProduction } from "@/lib/env";
-import { getEffectiveAppUrl } from "@/lib/runtime/app-config";
+import { isHttpsRequest } from "@/lib/http/protocol";
 
 export const SESSION_COOKIE = "songarr_session";
 const SESSION_TTL_DAYS = 14;
 
-const shouldUseSecureCookies = async (): Promise<boolean> => {
-  if (!isProduction) return false;
-
-  try {
-    return new URL(await getEffectiveAppUrl()).protocol === "https:";
-  } catch {
-    return true;
-  }
-};
+// Per request, not from the App URL: an http App URL left cookies unprotected through an https
+// tunnel, and an https one broke sign-in on the plain http LAN address
+const shouldUseSecureCookies = async (req: Pick<NextRequest, "headers" | "url">): Promise<boolean> =>
+  isProduction && (await isHttpsRequest(req.headers, req.url));
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -25,6 +20,7 @@ export const createSession = async (userId: string) => {
   const tokenHash = hashToken(token);
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
 
+  await prisma.session.deleteMany({ where: { expiresAt: { lte: new Date() } } });
   await prisma.session.create({
     data: {
       userId,
@@ -37,11 +33,12 @@ export const createSession = async (userId: string) => {
 };
 
 export const attachSessionCookie = async (
+  req: Pick<NextRequest, "headers" | "url">,
   response: NextResponse,
   token: string,
   expiresAt: Date
 ): Promise<NextResponse> => {
-  const secure = await shouldUseSecureCookies();
+  const secure = await shouldUseSecureCookies(req);
   response.cookies.set({
     name: SESSION_COOKIE,
     value: token,
@@ -55,8 +52,11 @@ export const attachSessionCookie = async (
   return response;
 };
 
-export const clearSessionCookie = async (response: NextResponse): Promise<NextResponse> => {
-  const secure = await shouldUseSecureCookies();
+export const clearSessionCookie = async (
+  req: Pick<NextRequest, "headers" | "url">,
+  response: NextResponse
+): Promise<NextResponse> => {
+  const secure = await shouldUseSecureCookies(req);
   response.cookies.set({
     name: SESSION_COOKIE,
     value: "",

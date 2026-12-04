@@ -1,3 +1,4 @@
+import { pruneMemoryStore } from "@/lib/cache/bounded-store";
 import { redis } from "@/lib/db/redis";
 
 type RateLimitConfig = {
@@ -18,6 +19,7 @@ const inMemoryLimit = (key: string, config: RateLimitConfig): RateLimitResult =>
   const current = memoryStore.get(key);
 
   if (!current || current.resetAt <= now) {
+    pruneMemoryStore(memoryStore, (entry) => entry.resetAt);
     memoryStore.set(key, { count: 1, resetAt: now + config.windowSec * 1000 });
     return { allowed: true, remaining: config.max - 1, retryAfterSec: config.windowSec };
   }
@@ -47,12 +49,21 @@ export const enforceRateLimit = async (
     const redisKey = `ratelimit:${key}`;
     await redis.connect().catch(() => undefined);
 
-    const count = await redis.incr(redisKey);
-    if (count === 1) {
-      await redis.expire(redisKey, config.windowSec);
+    // One transaction: a separate EXPIRE that failed after INCR left a counter that never reset,
+    // so login:global could block every sign-in for good. NX keeps the window from sliding.
+    const results = await redis
+      .multi()
+      .incr(redisKey)
+      .expire(redisKey, config.windowSec, "NX")
+      .ttl(redisKey)
+      .exec();
+    const failed = !results || results.some(([error]) => error);
+    if (failed) {
+      throw new Error("Rate limit transaction failed");
     }
 
-    const ttl = await redis.ttl(redisKey);
+    const count = Number(results[0][1]);
+    const ttl = Number(results[2][1]);
     const remaining = Math.max(0, config.max - count);
 
     return {

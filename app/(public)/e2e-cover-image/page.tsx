@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { CoverImage } from "@/components/ui/cover-image";
 import { buildSignedImageUrl } from "@/lib/images";
 
@@ -12,6 +13,9 @@ const getSmokeImageSource = async (): Promise<string | undefined> => {
 };
 
 export default async function CoverImageSmokePage() {
+  // Test-only page: playwright.config.ts sets E2E_SMOKE; a real deployment answers 404
+  if (!process.env.E2E_SMOKE) notFound();
+
   const imageSrc = await getSmokeImageSource();
 
   return (

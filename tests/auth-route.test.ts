@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 
-const clearSessionCookie = vi.fn(async (response: NextResponse) => response);
+const clearSessionCookie = vi.fn(async (_req: unknown, response: NextResponse) => response);
 const deleteSessionToken = vi.fn();
 const getAuthenticatedUser = vi.fn();
 
@@ -16,7 +16,7 @@ vi.mock("@/lib/auth/session", () => ({
 describe("auth API routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    clearSessionCookie.mockImplementation(async (response: NextResponse) => response);
+    clearSessionCookie.mockImplementation(async (_req: unknown, response: NextResponse) => response);
   });
 
   it("returns a null user when no session is authenticated", async () => {

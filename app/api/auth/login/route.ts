@@ -7,6 +7,7 @@ import { createSession, attachSessionCookie } from "@/lib/auth/session";
 import { verifyPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/db/prisma";
 import { jsonError } from "@/lib/http";
+import { validateMutationRequest } from "@/lib/http/mutation-guard";
 import { isHttpsRequest } from "@/lib/http/protocol";
 import { authenticateWithJellyfin } from "@/lib/jellyfin/client";
 import { getRuntimeSecret } from "@/lib/runtime/secret";
@@ -66,6 +67,9 @@ const upsertJellyfinUser = async (input: { userId: string; username: string }) =
 
 export async function POST(req: NextRequest) {
   try {
+    const blocked = await validateMutationRequest(req);
+    if (blocked) return blocked;
+
     const initialized = await isAppInitialized();
     if (!initialized) {
       return jsonError("Setup is required before sign in", 409);
@@ -83,7 +87,7 @@ export async function POST(req: NextRequest) {
     const provider = body.provider ?? "local";
 
     if (provider === "jellyfin") {
-      if (!(await isHttpsRequest(req.headers))) {
+      if (!(await isHttpsRequest(req.headers, req.url))) {
         return jsonError("Jellyfin sign-in requires HTTPS", 400);
       }
 
@@ -112,7 +116,7 @@ export async function POST(req: NextRequest) {
         }
       });
 
-      return await attachSessionCookie(response, session.token, session.expiresAt);
+      return await attachSessionCookie(req, response, session.token, session.expiresAt);
     }
 
     const user = await prisma.user.findUnique({
@@ -144,7 +148,7 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    return await attachSessionCookie(response, session.token, session.expiresAt);
+    return await attachSessionCookie(req, response, session.token, session.expiresAt);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return jsonError(error.issues[0]?.message ?? "Invalid payload", 400);
@@ -154,6 +158,7 @@ export async function POST(req: NextRequest) {
       return jsonError("Invalid username or password", 401);
     }
 
-    return jsonError(error instanceof Error ? error.message : "Login failed", 500);
+    console.error("Login failed", error);
+    return jsonError("Login failed", 500);
   }
 }

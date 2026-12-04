@@ -2453,14 +2453,6 @@ export class LidarrClient {
     return result !== null;
   }
 
-  async getArtistById(artistId: number): Promise<LidarrArtist | null> {
-    if (!artistId || artistId <= 0) {
-      return null;
-    }
-
-    return this.tryRequest<LidarrArtist>(`/api/v1/artist/${artistId}`);
-  }
-
   async getAlbumById(albumId: number): Promise<LidarrAlbum | null> {
     if (!albumId || albumId <= 0) {
       return null;
@@ -2644,26 +2636,6 @@ export class LidarrClient {
       })
     });
 
-    await this.invalidateCaches();
-  }
-
-  async deleteAlbum(albumId: number, deleteFiles: boolean = true): Promise<void> {
-    await this.request<Record<string, unknown>>(
-      `/api/v1/album/${albumId}?deleteFiles=${deleteFiles ? "true" : "false"}&addImportListExclusion=false`,
-      {
-        method: "DELETE"
-      }
-    );
-    await this.invalidateCaches();
-  }
-
-  async deleteArtist(artistId: number, deleteFiles: boolean = true): Promise<void> {
-    await this.request<Record<string, unknown>>(
-      `/api/v1/artist/${artistId}?deleteFiles=${deleteFiles ? "true" : "false"}&addImportListExclusion=false`,
-      {
-        method: "DELETE"
-      }
-    );
     await this.invalidateCaches();
   }
 }

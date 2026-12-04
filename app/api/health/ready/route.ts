@@ -22,6 +22,7 @@ export async function GET() {
 
     return jsonOk({ status: "ready" });
   } catch (error) {
-    return jsonError(error instanceof Error ? error.message : "Not ready", 503);
+    console.error("Readiness check failed", error);
+    return jsonError("Not ready", 503);
   }
 }
