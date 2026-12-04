@@ -1,3 +1,5 @@
+import { version } from "@/package.json";
+
 const linkClassName = "inline-flex items-center gap-1 transition-colors hover:text-text focus-visible:text-text";
 
 // A quiet nod in the bottom-right corner: support link and source
@@ -14,6 +16,7 @@ export function SiteFooter() {
         </svg>
         GitHub
       </a>
+      <span>v{version}</span>
     </footer>
   );
 }

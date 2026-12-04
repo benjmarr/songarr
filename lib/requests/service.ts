@@ -1,7 +1,9 @@
 import { Prisma, RequestStatus, RequestType } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { LidarrClient } from "@/lib/lidarr/client";
+import { notifyRequestEvent } from "@/lib/notifications/notify";
 import { getRuntimeConfig } from "@/lib/settings/store";
+import { trackAlbumRequests, trackArtistRequests } from "@/lib/requests/tracking";
 
 export type CreateArtistRequestInput = {
   requestedById: string;
@@ -25,17 +27,21 @@ const ACTIVE_STATUSES: RequestStatus[] = [
   RequestStatus.ALREADY_EXISTS
 ];
 
-type SubmittedAlbumRequest = {
-  id: string;
-  status: RequestStatus;
-  requestType: RequestType;
-  lidarrAlbumId?: number | null;
-};
+// A stuck FAILED request is still being tracked, so it blocks duplicates too
+const DUPLICATE_BLOCKING: Prisma.RequestWhereInput[] = [
+  { status: { in: ACTIVE_STATUSES } },
+  { status: RequestStatus.FAILED, stuck: true }
+];
 
 const REQUEST_SYNC_COOLDOWN_MS = 15_000;
 
 let lastSubmittedAlbumRequestSyncAt = 0;
 let submittedAlbumRequestSyncPromise: Promise<string[]> | null = null;
+
+const timeLimitRange = (config: { timeLimitMinHours: number; timeLimitMaxDays: number }) => ({
+  minHours: config.timeLimitMinHours,
+  maxDays: config.timeLimitMaxDays
+});
 
 const getLidarrClientOrThrow = async () => {
   const config = await getRuntimeConfig();
@@ -56,9 +62,7 @@ const hasDuplicateArtistRequest = async (foreignArtistId?: string) => {
     where: {
       requestType: RequestType.ARTIST,
       foreignArtistId,
-      status: {
-        in: ACTIVE_STATUSES
-      }
+      OR: DUPLICATE_BLOCKING
     }
   });
 };
@@ -73,9 +77,7 @@ const hasDuplicateAlbumRequest = async (input: {
       where: {
         requestType: RequestType.ALBUM,
         foreignAlbumId: input.foreignAlbumId,
-        status: {
-          in: ACTIVE_STATUSES
-        }
+        OR: DUPLICATE_BLOCKING
       }
     });
   }
@@ -85,9 +87,7 @@ const hasDuplicateAlbumRequest = async (input: {
       requestType: RequestType.ALBUM,
       artistName: input.artistName,
       albumTitle: input.albumTitle,
-      status: {
-        in: ACTIVE_STATUSES
-      }
+      OR: DUPLICATE_BLOCKING
     }
   });
 };
@@ -205,66 +205,19 @@ const resolveRequestedAlbumWithRetries = async (
   return null;
 };
 
-const canSyncSubmittedAlbumRequest = (
-  request: SubmittedAlbumRequest
-): request is SubmittedAlbumRequest & { lidarrAlbumId: number } => (
-  request.requestType === RequestType.ALBUM
-  && request.status === RequestStatus.SUBMITTED
-  && typeof request.lidarrAlbumId === "number"
-  && request.lidarrAlbumId > 0
-);
-
-const isRequestAlbumCompleted = async (
-  client: LidarrClient,
-  request: SubmittedAlbumRequest & { lidarrAlbumId: number }
-) => {
-  const album = await client.getAlbumById(request.lidarrAlbumId);
-  if (!album) {
-    return false;
-  }
-
-  return client.isAlbumFullyAvailable(album);
+export const syncSubmittedAlbumRequests = async () => {
+  const { client, config } = await getLidarrClientOrThrow();
+  // Client calls return null/[] when Lidarr is down; never time requests out then
+  if (!(await client.isAvailable())) return [];
+  return trackAlbumRequests(client, timeLimitRange(config), new Date());
 };
 
-export const syncSubmittedAlbumRequests = async () => {
-  const submittedRequests = await prisma.request.findMany({
-    where: {
-      requestType: RequestType.ALBUM,
-      status: RequestStatus.SUBMITTED
-    },
-    select: {
-      id: true,
-      status: true,
-      requestType: true,
-      lidarrAlbumId: true
-    }
-  });
-
-  const requestsToCheck = submittedRequests.filter(canSyncSubmittedAlbumRequest);
-  if (requestsToCheck.length === 0) {
-    return [];
-  }
-
-  const { client } = await getLidarrClientOrThrow();
-  const completedRequestIds: string[] = [];
-
-  for (const request of requestsToCheck) {
-    const isCompleted = await isRequestAlbumCompleted(client, request);
-    if (!isCompleted) {
-      continue;
-    }
-
-    await prisma.request.update({
-      where: { id: request.id },
-      data: {
-        status: RequestStatus.COMPLETED,
-        failureReason: null
-      }
-    });
-    completedRequestIds.push(request.id);
-  }
-
-  return completedRequestIds;
+export const runRequestTracking = async (now = new Date()) => {
+  const { client, config } = await getLidarrClientOrThrow();
+  if (!(await client.isAvailable())) return;
+  const range = timeLimitRange(config);
+  await trackAlbumRequests(client, range, now);
+  await trackArtistRequests(client, range, now);
 };
 
 export const syncSubmittedAlbumRequestsIfStale = async () => {
@@ -454,6 +407,7 @@ export const createArtistRequest = async (input: CreateArtistRequestInput) => {
       where: { id: created.id },
       data: {
         status: result.exists ? RequestStatus.ALREADY_EXISTS : RequestStatus.SUBMITTED,
+        ...(result.exists ? {} : { submittedAt: new Date() }),
         lidarrArtistId: result.lidarrArtistId,
         lidarrResponse: toInputJsonValue(result.payload),
         failureReason: null
@@ -513,6 +467,7 @@ export const createAlbumRequest = async (input: CreateAlbumRequestInput) => {
       where: { id: created.id },
       data: {
         status: result.exists ? RequestStatus.ALREADY_EXISTS : RequestStatus.SUBMITTED,
+        ...(result.exists ? {} : { submittedAt: new Date() }),
         lidarrArtistId: result.lidarrArtistId ?? null,
         lidarrAlbumId: result.lidarrAlbumId,
         lidarrResponse: toInputJsonValue(result.payload),
@@ -570,6 +525,7 @@ export const approvePendingRequest = async (requestId: string) => {
         where: { id: requestId },
         data: {
           status: result.exists ? RequestStatus.ALREADY_EXISTS : RequestStatus.SUBMITTED,
+        ...(result.exists ? {} : { submittedAt: new Date() }),
           lidarrArtistId: result.lidarrArtistId ?? null,
           lidarrAlbumId: result.lidarrAlbumId,
           lidarrResponse: toInputJsonValue(result.payload),
@@ -588,18 +544,25 @@ export const approvePendingRequest = async (requestId: string) => {
       where: { id: requestId },
       data: {
         status: result.exists ? RequestStatus.ALREADY_EXISTS : RequestStatus.SUBMITTED,
+        ...(result.exists ? {} : { submittedAt: new Date() }),
         lidarrArtistId: result.lidarrArtistId,
         lidarrResponse: toInputJsonValue(result.payload),
         failureReason: null
       }
     });
   } catch (error) {
-    return prisma.request.update({
+    const reason = error instanceof Error ? error.message : "Unknown Lidarr error";
+    const failed = await prisma.request.update({
       where: { id: requestId },
-      data: {
-        status: RequestStatus.FAILED,
-        failureReason: error instanceof Error ? error.message : "Unknown Lidarr error"
-      }
+      data: { status: RequestStatus.FAILED, failureReason: reason }
     });
+    await notifyRequestEvent({
+      kind: "failed",
+      userId: request.requestedById,
+      artistName: request.artistName,
+      albumTitle: request.albumTitle ?? undefined,
+      reason
+    });
+    return failed;
   }
 };

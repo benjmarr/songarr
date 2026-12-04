@@ -385,6 +385,7 @@ export function RequestsTable({ admin = false }: Props) {
                 title={item.requestType === "ALBUM" && item.albumTitle ? item.albumTitle : item.artistName}
                 subtitle={`${item.artistName} · ${formatRelativeDay(item.createdAt)}`}
                 status={item.status}
+                failureReason={item.failureReason}
               />
             ))}
           </div>

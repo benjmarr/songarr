@@ -25,4 +25,30 @@ describe("PhoneRequestRow", () => {
     expect(screen.getByText("Sabrina Carpenter · today")).toBeDefined();
     expect(screen.getByText("Downloading")).toBeDefined();
   });
+
+  it("shows the failure reason for a failed request", () => {
+    render(
+      <PhoneRequestRow
+        title="Short n' Sweet"
+        subtitle="Sabrina Carpenter · today"
+        status="FAILED"
+        failureReason="Not found after 3 days"
+      />
+    );
+
+    expect(screen.getByText("Not found after 3 days")).toBeDefined();
+  });
+
+  it("hides a stale failure reason once the request is no longer failed", () => {
+    render(
+      <PhoneRequestRow
+        title="Short n' Sweet"
+        subtitle="Sabrina Carpenter · today"
+        status="COMPLETED"
+        failureReason="Not found after 3 days"
+      />
+    );
+
+    expect(screen.queryByText("Not found after 3 days")).toBeNull();
+  });
 });

@@ -92,12 +92,15 @@ export function AppHeader({ user }: Props) {
             </nav>
 
             <div className="ml-auto hidden min-w-0 items-center gap-3 text-sm text-muted md:flex">
-              <span
-                className="inline-flex min-h-8 max-w-[34vw] items-center truncate rounded-lg border border-[var(--edge)] bg-panel/50 px-2.5 py-1 text-sm text-muted sm:max-w-48 md:max-w-56"
-                title={user.username}
+              <Link
+                href="/account"
+                aria-label={`Account settings for ${user.username}`}
+                aria-current={isActive("/account") ? "page" : undefined}
+                className="inline-flex min-h-8 max-w-[34vw] items-center truncate rounded-lg border border-[var(--edge)] bg-panel/50 px-2.5 py-1 text-sm text-muted transition-colors hover:text-text hover:bg-[var(--hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-48 md:max-w-56"
+                title="Account and notification settings"
               >
                 {user.username}
-              </span>
+              </Link>
               <LogoutButton />
             </div>
 

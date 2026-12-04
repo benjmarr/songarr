@@ -6,7 +6,9 @@ import { validateMutationRequest } from "@/lib/http/mutation-guard";
 import { JellyfinClient } from "@/lib/jellyfin/client";
 import { LidarrClient } from "@/lib/lidarr/client";
 import { prisma } from "@/lib/db/prisma";
-import { getRuntimeConfig, updateConfig } from "@/lib/settings/store";
+import { isEmailConfigured, sendEmail } from "@/lib/notifications/email";
+import { isRangeValid } from "@/lib/notifications/time-limit";
+import { getRuntimeConfig, updateConfig, type RuntimeConfig } from "@/lib/settings/store";
 
 const settingsSchema = z.object({
   appUrl: z.string().url().nullable().optional(),
@@ -20,8 +22,16 @@ const settingsSchema = z.object({
   lidarrMonitorMode: z.string().min(1).nullable().optional(),
   requestAutoApprove: z.boolean().optional(),
   debugMode: z.boolean().optional(),
+  smtpHost: z.string().min(1).nullable().optional(),
+  smtpPort: z.number().int().min(1).max(65535).nullable().optional(),
+  smtpUsername: z.string().min(1).nullable().optional(),
+  smtpPassword: z.string().min(1).nullable().optional(),
+  smtpFrom: z.string().email().nullable().optional(),
+  timeLimitMinHours: z.number().int().min(1).optional(),
+  timeLimitMaxDays: z.number().int().min(1).optional(),
   testJellyfin: z.boolean().optional(),
-  testLidarr: z.boolean().optional()
+  testLidarr: z.boolean().optional(),
+  testEmail: z.boolean().optional()
 });
 
 export async function GET(req: NextRequest) {
@@ -48,7 +58,8 @@ export async function GET(req: NextRequest) {
       config: {
         ...config,
         jellyfinApiKey: config.jellyfinApiKey ? "********" : null,
-        lidarrApiKey: config.lidarrApiKey ? "********" : null
+        lidarrApiKey: config.lidarrApiKey ? "********" : null,
+        smtpPassword: config.smtpPassword ? "********" : null
       },
       canManagePassword
     });
@@ -63,7 +74,7 @@ export async function PUT(req: NextRequest) {
     const blocked = await validateMutationRequest(req);
     if (blocked) return blocked;
 
-    await requireAdmin(req);
+    const actor = await requireAdmin(req);
     const payload = settingsSchema.parse(await req.json());
 
     const updateInput: Parameters<typeof updateConfig>[0] = {};
@@ -109,8 +120,32 @@ export async function PUT(req: NextRequest) {
       updateInput.lidarrApiKey = payload.lidarrApiKey;
     }
 
-    const isConnectionTest = Boolean(payload.testJellyfin || payload.testLidarr);
-    const currentConfig = isConnectionTest ? await getRuntimeConfig() : null;
+    for (const key of ["smtpHost", "smtpPort", "smtpUsername", "smtpFrom", "timeLimitMinHours", "timeLimitMaxDays"] as const) {
+      if (Object.prototype.hasOwnProperty.call(payload, key)) {
+        Object.assign(updateInput, { [key]: payload[key] });
+      }
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(payload, "smtpPassword") &&
+      payload.smtpPassword !== "********"
+    ) {
+      updateInput.smtpPassword = payload.smtpPassword;
+    }
+
+    const isConnectionTest = Boolean(payload.testJellyfin || payload.testLidarr || payload.testEmail);
+    const hasRange = payload.timeLimitMinHours !== undefined || payload.timeLimitMaxDays !== undefined;
+    const currentConfig = isConnectionTest || hasRange ? await getRuntimeConfig() : null;
+
+    if (hasRange && currentConfig) {
+      const range = {
+        minHours: updateInput.timeLimitMinHours ?? currentConfig.timeLimitMinHours,
+        maxDays: updateInput.timeLimitMaxDays ?? currentConfig.timeLimitMaxDays
+      };
+      if (!isRangeValid(range)) {
+        return jsonError("Minimum must be at least 1 hour and no more than the maximum", 400);
+      }
+    }
+
     const resolvedConfig = isConnectionTest
       ? {
           ...currentConfig,
@@ -122,7 +157,11 @@ export async function PUT(req: NextRequest) {
           lidarrApiKey:
             updateInput.lidarrApiKey === undefined
               ? currentConfig?.lidarrApiKey ?? null
-              : updateInput.lidarrApiKey
+              : updateInput.lidarrApiKey,
+          smtpPassword:
+            updateInput.smtpPassword === undefined
+              ? currentConfig?.smtpPassword ?? null
+              : updateInput.smtpPassword
         }
       : await updateConfig(updateInput);
 
@@ -148,6 +187,26 @@ export async function PUT(req: NextRequest) {
 
       const lidarr = new LidarrClient(resolvedConfig.lidarrUrl, resolvedConfig.lidarrApiKey);
       await lidarr.healthCheck();
+    }
+
+    if (payload.testEmail) {
+      if (!isEmailConfigured(resolvedConfig as RuntimeConfig)) {
+        return jsonError("Set the mail server, port and from address first", 400);
+      }
+      const admin = await prisma.user.findUnique({ where: { id: actor.id }, select: { email: true } });
+      if (!admin?.email) {
+        return jsonError("Add your email on the Account page first", 400);
+      }
+      try {
+        await sendEmail(resolvedConfig as RuntimeConfig, {
+          to: admin.email,
+          subject: "Songarr test email",
+          text: "This is a test email from Songarr. Your mail settings work.",
+          html: "<p>This is a test email from Songarr. Your mail settings work.</p>"
+        });
+      } catch (error) {
+        return jsonError(error instanceof Error ? error.message : "Failed to send test email", 502);
+      }
     }
 
     return jsonOk({ ok: true });

@@ -16,6 +16,13 @@ export type RuntimeConfig = {
   lidarrMonitorMode: string;
   requestAutoApprove: boolean;
   debugMode: boolean;
+  smtpHost: string | null;
+  smtpPort: number | null;
+  smtpUsername: string | null;
+  smtpPassword: string | null;
+  smtpFrom: string | null;
+  timeLimitMinHours: number;
+  timeLimitMaxDays: number;
 };
 
 const defaultRuntimeConfig: RuntimeConfig = {
@@ -29,16 +36,26 @@ const defaultRuntimeConfig: RuntimeConfig = {
   lidarrMetadataProfileId: env.lidarrMetadataProfileId ?? null,
   lidarrMonitorMode: env.lidarrMonitorMode ?? "all",
   requestAutoApprove: env.requestAutoApprove ?? true,
-  debugMode: false
+  debugMode: false,
+  smtpHost: null,
+  smtpPort: null,
+  smtpUsername: null,
+  smtpPassword: null,
+  smtpFrom: null,
+  timeLimitMinHours: 6,
+  timeLimitMaxDays: 30
 };
 
 const fromAppConfig = async (config: AppConfig): Promise<RuntimeConfig> => {
-  const [jellyfinApiKey, lidarrApiKey] = await Promise.all([
+  const [jellyfinApiKey, lidarrApiKey, smtpPassword] = await Promise.all([
     config.jellyfinApiKeyEncrypted
       ? decryptText(config.jellyfinApiKeyEncrypted)
       : Promise.resolve(null),
     config.lidarrApiKeyEncrypted
       ? decryptText(config.lidarrApiKeyEncrypted)
+      : Promise.resolve(null),
+    config.smtpPasswordEncrypted
+      ? decryptText(config.smtpPasswordEncrypted)
       : Promise.resolve(null)
   ]);
 
@@ -53,7 +70,14 @@ const fromAppConfig = async (config: AppConfig): Promise<RuntimeConfig> => {
     lidarrMetadataProfileId: config.lidarrMetadataProfileId,
     lidarrMonitorMode: config.lidarrMonitorMode ?? "all",
     requestAutoApprove: config.requestAutoApprove,
-    debugMode: config.debugMode ?? false
+    debugMode: config.debugMode ?? false,
+    smtpHost: config.smtpHost,
+    smtpPort: config.smtpPort,
+    smtpUsername: config.smtpUsername,
+    smtpPassword,
+    smtpFrom: config.smtpFrom,
+    timeLimitMinHours: config.timeLimitMinHours,
+    timeLimitMaxDays: config.timeLimitMaxDays
   };
 };
 
@@ -72,7 +96,14 @@ export const getRuntimeConfig = async (): Promise<RuntimeConfig> => {
     lidarrMetadataProfileId: env.lidarrMetadataProfileId ?? base.lidarrMetadataProfileId,
     lidarrMonitorMode: env.lidarrMonitorMode ?? base.lidarrMonitorMode,
     requestAutoApprove: env.requestAutoApprove ?? base.requestAutoApprove,
-    debugMode: base.debugMode
+    debugMode: base.debugMode,
+    smtpHost: base.smtpHost,
+    smtpPort: base.smtpPort,
+    smtpUsername: base.smtpUsername,
+    smtpPassword: base.smtpPassword,
+    smtpFrom: base.smtpFrom,
+    timeLimitMinHours: base.timeLimitMinHours,
+    timeLimitMaxDays: base.timeLimitMaxDays
   };
 };
 
@@ -88,6 +119,13 @@ export type UpdateConfigInput = {
   lidarrMonitorMode?: string | null;
   requestAutoApprove?: boolean;
   debugMode?: boolean;
+  smtpHost?: string | null;
+  smtpPort?: number | null;
+  smtpUsername?: string | null;
+  smtpPassword?: string | null;
+  smtpFrom?: string | null;
+  timeLimitMinHours?: number;
+  timeLimitMaxDays?: number;
 };
 
 export const updateConfig = async (input: UpdateConfigInput): Promise<RuntimeConfig> => {
@@ -131,6 +169,30 @@ export const updateConfig = async (input: UpdateConfigInput): Promise<RuntimeCon
   }
   if (Object.prototype.hasOwnProperty.call(input, "debugMode")) {
     updateData.debugMode = input.debugMode;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(input, "smtpHost")) {
+    updateData.smtpHost = input.smtpHost;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "smtpPort")) {
+    updateData.smtpPort = input.smtpPort;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "smtpUsername")) {
+    updateData.smtpUsername = input.smtpUsername;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "smtpFrom")) {
+    updateData.smtpFrom = input.smtpFrom;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "timeLimitMinHours")) {
+    updateData.timeLimitMinHours = input.timeLimitMinHours;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "timeLimitMaxDays")) {
+    updateData.timeLimitMaxDays = input.timeLimitMaxDays;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "smtpPassword")) {
+    updateData.smtpPasswordEncrypted = input.smtpPassword
+      ? await encryptText(input.smtpPassword)
+      : null;
   }
 
   await prisma.appConfig.update({

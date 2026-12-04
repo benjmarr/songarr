@@ -21,6 +21,7 @@ const clientInstance = {
   getAlbumsByArtistForeignId: vi.fn(),
   getAlbumById: vi.fn(),
   isAlbumFullyAvailable: vi.fn(),
+  isAvailable: vi.fn(),
   setAlbumsMonitored: vi.fn(),
   triggerAlbumSearch: vi.fn(),
   addAlbum: vi.fn()
@@ -35,6 +36,9 @@ vi.mock("@/lib/db/prisma", () => ({
     request: prismaRequest
   }
 }));
+
+const notifyRequestEvent = vi.fn();
+vi.mock("@/lib/notifications/notify", () => ({ notifyRequestEvent }));
 
 vi.mock("@/lib/settings/store", () => ({
   getRuntimeConfig
@@ -209,22 +213,25 @@ describe("request service", () => {
         id: "request-3",
         requestType: RequestType.ALBUM,
         status: RequestStatus.SUBMITTED,
-        lidarrAlbumId: 99
+        lidarrAlbumId: 99,
+        requestedById: "user-1",
+        artistName: "U2",
+        albumTitle: "1984",
+        createdAt: new Date(),
+        submittedAt: new Date(),
+        requestedBy: { timeLimitValue: 3, timeLimitUnit: "DAYS" },
       }
     ]);
-    prismaRequest.update.mockImplementation(async ({ where, data }: {
-      where: { id: string };
-      data: Record<string, unknown>;
-    }) => ({
-      id: where.id,
-      ...data
-    }));
+    prismaRequest.updateMany.mockResolvedValue({ count: 1 });
 
     getRuntimeConfig.mockResolvedValue({
       lidarrUrl: "http://lidarr",
-      lidarrApiKey: "test-key"
+      lidarrApiKey: "test-key",
+      timeLimitMinHours: 6,
+      timeLimitMaxDays: 30
     });
 
+    clientInstance.isAvailable.mockResolvedValue(true);
     clientInstance.getAlbumById.mockResolvedValue({
       id: 99,
       title: "1984",
@@ -242,12 +249,9 @@ describe("request service", () => {
     expect(clientInstance.isAlbumFullyAvailable).toHaveBeenCalledWith(
       expect.objectContaining({ id: 99 })
     );
-    expect(prismaRequest.update).toHaveBeenCalledWith({
-      where: { id: "request-3" },
-      data: {
-        status: RequestStatus.COMPLETED,
-        failureReason: null
-      }
+    expect(prismaRequest.updateMany).toHaveBeenCalledWith({
+      where: { id: "request-3", status: RequestStatus.SUBMITTED },
+      data: { status: RequestStatus.COMPLETED, stuck: false, failureReason: null }
     });
     expect(result).toEqual(["request-3"]);
   });
@@ -258,15 +262,24 @@ describe("request service", () => {
         id: "request-4",
         requestType: RequestType.ALBUM,
         status: RequestStatus.SUBMITTED,
-        lidarrAlbumId: 44
+        lidarrAlbumId: 44,
+        requestedById: "user-1",
+        artistName: "U2",
+        albumTitle: "1984",
+        createdAt: new Date(),
+        submittedAt: new Date(),
+        requestedBy: { timeLimitValue: 3, timeLimitUnit: "DAYS" }
       }
     ]);
 
     getRuntimeConfig.mockResolvedValue({
       lidarrUrl: "http://lidarr",
-      lidarrApiKey: "test-key"
+      lidarrApiKey: "test-key",
+      timeLimitMinHours: 6,
+      timeLimitMaxDays: 30
     });
 
+    clientInstance.isAvailable.mockResolvedValue(true);
     clientInstance.getAlbumById.mockResolvedValue({
       id: 44,
       title: "1984",
@@ -280,7 +293,7 @@ describe("request service", () => {
     const { syncSubmittedAlbumRequests } = await import("../lib/requests/service");
     const result = await syncSubmittedAlbumRequests();
 
-    expect(prismaRequest.update).not.toHaveBeenCalled();
+    expect(prismaRequest.updateMany).not.toHaveBeenCalled();
     expect(result).toEqual([]);
   });
 
@@ -301,4 +314,84 @@ describe("request service", () => {
     expect(clientInstance.addArtist).not.toHaveBeenCalled();
     expect(LidarrClient).not.toHaveBeenCalled();
   });
+
+  it("stamps submittedAt on created SUBMITTED requests", async () => {
+    prismaRequest.findFirst.mockResolvedValue(null);
+    prismaRequest.create.mockResolvedValue({ id: "request-5", status: RequestStatus.APPROVED });
+    prismaRequest.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => data);
+    getRuntimeConfig.mockResolvedValue({ lidarrUrl: "http://lidarr", lidarrApiKey: "k", requestAutoApprove: true });
+    clientInstance.getEffectiveAddDefaults.mockResolvedValue({ rootFolderPath: "/music", qualityProfileId: 7, metadataProfileId: 3 });
+    clientInstance.getExistingArtistByForeignId.mockResolvedValue(null);
+    clientInstance.addArtist.mockResolvedValue({ id: 41 });
+
+    const { createArtistRequest } = await import("../lib/requests/service");
+    await createArtistRequest({ requestedById: "user-1", artistName: "U2", foreignArtistId: "artist-u2" });
+
+    expect(prismaRequest.update).toHaveBeenCalledWith({
+      where: { id: "request-5" },
+      data: expect.objectContaining({ status: RequestStatus.SUBMITTED, submittedAt: expect.any(Date) })
+    });
+  });
+
+  it("notifies the requester once when an approval is refused by Lidarr", async () => {
+    prismaRequest.findUnique.mockResolvedValue({
+      id: "req-2", status: RequestStatus.PENDING, requestType: RequestType.ARTIST,
+      artistName: "U2", requestedById: "user-1"
+    });
+    prismaRequest.updateMany.mockResolvedValue({ count: 1 });
+    prismaRequest.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => data);
+    getRuntimeConfig.mockResolvedValue({ lidarrUrl: "", lidarrApiKey: "" });
+
+    const { approvePendingRequest } = await import("../lib/requests/service");
+    await approvePendingRequest("req-2");
+
+    expect(notifyRequestEvent).toHaveBeenCalledTimes(1);
+    expect(notifyRequestEvent).toHaveBeenCalledWith({
+      kind: "failed", userId: "user-1", artistName: "U2", albumTitle: undefined, reason: "Lidarr is not configured"
+    });
+  });
+
+  it("does not notify when a create-path request is refused", async () => {
+    prismaRequest.findFirst.mockResolvedValue(null);
+    prismaRequest.create.mockResolvedValue({ id: "request-6", status: RequestStatus.APPROVED });
+    prismaRequest.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => data);
+    getRuntimeConfig.mockResolvedValue({ lidarrUrl: "", lidarrApiKey: "", requestAutoApprove: true });
+
+    const { createArtistRequest } = await import("../lib/requests/service");
+    const { request } = await createArtistRequest({ requestedById: "user-1", artistName: "U2", foreignArtistId: "x" });
+
+    expect(request).toMatchObject({ status: RequestStatus.FAILED });
+    expect(notifyRequestEvent).not.toHaveBeenCalled();
+  });
+
+  it("treats a stuck FAILED request as a duplicate", async () => {
+    prismaRequest.findFirst.mockResolvedValue({ id: "dup" });
+
+    const { createArtistRequest } = await import("../lib/requests/service");
+    const result = await createArtistRequest({ requestedById: "user-1", artistName: "U2", foreignArtistId: "x" });
+
+    expect(result.duplicate).toBe(true);
+    expect(prismaRequest.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        OR: expect.arrayContaining([{ status: RequestStatus.FAILED, stuck: true }])
+      })
+    });
+  });
+
+  it.each(["syncSubmittedAlbumRequests", "runRequestTracking"] as const)(
+    "%s does nothing while Lidarr is unreachable",
+    async (fn) => {
+      getRuntimeConfig.mockResolvedValue({
+        lidarrUrl: "http://lidarr", lidarrApiKey: "k", timeLimitMinHours: 6, timeLimitMaxDays: 30
+      });
+      clientInstance.isAvailable.mockResolvedValue(false);
+
+      const service = await import("../lib/requests/service");
+      await service[fn]();
+
+      expect(prismaRequest.findMany).not.toHaveBeenCalled();
+      expect(prismaRequest.updateMany).not.toHaveBeenCalled();
+      expect(notifyRequestEvent).not.toHaveBeenCalled();
+    }
+  );
 });
