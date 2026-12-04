@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaRequest = {
-  count: vi.fn()
+  count: vi.fn(),
+  findMany: vi.fn()
 };
 
 const getRuntimeConfig = vi.fn();
@@ -149,5 +150,24 @@ describe("getDiscoverHomeData", () => {
       freshThisWeek: [],
       libraryStatus: "unavailable"
     });
+  });
+
+  it("loads only the signed-in user's requests that are still on their way, newest first", async () => {
+    const { getOnTheWayRequests } = await import("@/lib/discover/home");
+    prismaRequest.findMany.mockResolvedValueOnce([
+      { id: "r1", requestType: "ALBUM", artistName: "Sabrina Carpenter", albumTitle: "Short n' Sweet", status: "SUBMITTED", createdAt: new Date("2026-12-04T08:00:00Z") }
+    ]);
+
+    const result = await getOnTheWayRequests("u1");
+
+    expect(prismaRequest.findMany).toHaveBeenCalledWith({
+      where: { requestedById: "u1", status: { in: ["PENDING", "APPROVED", "SUBMITTED"] } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { id: true, requestType: true, artistName: true, albumTitle: true, status: true, createdAt: true }
+    });
+    expect(result).toEqual([
+      { id: "r1", requestType: "ALBUM", artistName: "Sabrina Carpenter", albumTitle: "Short n' Sweet", status: "SUBMITTED", createdAt: "2026-12-04T08:00:00.000Z" }
+    ]);
   });
 });

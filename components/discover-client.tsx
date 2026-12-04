@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { CoverImage } from "@/components/ui/cover-image";
 import { IconCheck, IconChevronDown, IconDownload, IconSearch } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast-provider";
-import type { DiscoverHomeData, DiscoverHomeRelease } from "@/lib/discover/home";
+import type { DiscoverHomeData, DiscoverHomeRelease, OnTheWayRequest } from "@/lib/discover/home";
 import {
   filterNoisySingles,
   RELEASE_SORT_OPTIONS,
@@ -571,10 +571,11 @@ function DiscoverHomeSection({ homeData, discoverStateHref }: DiscoverHomeSectio
 }
 
 type DiscoverClientProps = {
+  onTheWay: OnTheWayRequest[];
   homeData: DiscoverHomeData;
 };
 
-export function DiscoverClient({ homeData }: DiscoverClientProps) {
+export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const toast = useToast();
