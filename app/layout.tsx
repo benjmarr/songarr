@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Syne, DM_Sans, Fraunces } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast-provider";
+import { SiteFooter } from "@/components/site-footer";
 import "@/styles/globals.css";
 
 const syne = Syne({
@@ -39,7 +40,7 @@ export default async function RootLayout({
       </head>
       <body className={`${syne.variable} ${dmSans.variable} ${fraunces.variable}`}>
         <ToastProvider>
-          <div className="relative min-h-screen text-text">
+          <div className="relative flex min-h-screen flex-col text-text">
             <a
               href="#main-content"
               className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[9999] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--btn-primary-text)] focus:shadow-lg"
@@ -47,7 +48,8 @@ export default async function RootLayout({
               Skip to main content
             </a>
 
-            {children}
+            <div className="flex-1">{children}</div>
+            <SiteFooter />
           </div>
         </ToastProvider>
       </body>
