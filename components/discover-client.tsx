@@ -1164,6 +1164,15 @@ export function DiscoverClient({ homeData }: DiscoverClientProps) {
               const artistReleases = getArtistReleases(artist);
               const availableAlbumCount = artistReleases.filter((album) => album.hasFiles).length;
               const trackedAlbumCount = artistReleases.filter((album) => album.isTracked).length;
+              const artistCover = (
+                <CoverImage
+                  alt={artist.artistName}
+                  src={image}
+                  sizes="(min-width: 640px) 128px, 96px"
+                  className="relative h-24 w-24 sm:h-32 sm:w-32 shrink-0 overflow-hidden rounded-xl border border-[var(--edge)] bg-panel-2"
+                  imageClassName="object-cover object-center transition-transform duration-300 hover:scale-105"
+                />
+              );
 
               return (
                 <Card
@@ -1172,13 +1181,13 @@ export function DiscoverClient({ homeData }: DiscoverClientProps) {
                     style={{ animationDelay: `${Math.min(artistIndex * 50, 280)}ms` }}
                 >
                   <div className="flex gap-4">
-                    <CoverImage
-                      alt={artist.artistName}
-                      src={image}
-                      sizes="(min-width: 640px) 128px, 96px"
-                      className="relative h-24 w-24 sm:h-32 sm:w-32 shrink-0 overflow-hidden rounded-xl border border-[var(--edge)] bg-panel-2"
-                      imageClassName="object-cover object-center transition-transform duration-300 hover:scale-105"
-                    />
+                    {artistHref ? (
+                      <Link href={artistHref} className="block shrink-0">
+                        {artistCover}
+                      </Link>
+                    ) : (
+                      artistCover
+                    )}
                     <div className="min-w-0 flex-1">
                       {artistHref ? (
                         <Link
