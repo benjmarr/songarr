@@ -1,3 +1,5 @@
+> **Songarr is a maintained fork of [oxon1um/melodarr](https://github.com/oxon1um/melodarr).**
+
 <a id="readme-top"></a>
 
 # Melodarr - Self-hosted Music Discovery for Lidarr

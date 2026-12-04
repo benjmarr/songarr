@@ -4,4 +4,5 @@ set -e
 npx prisma generate
 npx prisma migrate deploy
 
-exec npm run start
+# exec next directly (not via npm) so signals reach it; tini (PID 1) reaps orphans
+exec node_modules/.bin/next start -H 0.0.0.0 -p 3000
