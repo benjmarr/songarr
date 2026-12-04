@@ -18,6 +18,13 @@ type SettingsPayload = {
   lidarrMonitorMode: string;
   requestAutoApprove: boolean;
   debugMode: boolean;
+  smtpHost: string | null;
+  smtpPort: number | null;
+  smtpUsername: string | null;
+  smtpPassword: string | null;
+  smtpFrom: string | null;
+  timeLimitMinHours: number;
+  timeLimitMaxDays: number;
 };
 
 type PasswordPayload = {
@@ -37,7 +44,14 @@ const defaultState: SettingsPayload = {
   lidarrMetadataProfileId: null,
   lidarrMonitorMode: "all",
   requestAutoApprove: true,
-  debugMode: false
+  debugMode: false,
+  smtpHost: "",
+  smtpPort: null,
+  smtpUsername: "",
+  smtpPassword: "",
+  smtpFrom: "",
+  timeLimitMinHours: 6,
+  timeLimitMaxDays: 30
 };
 
 type Service = "jellyfin" | "lidarr";
@@ -99,6 +113,7 @@ export function AdminSettingsForm() {
   const [canManagePassword, setCanManagePassword] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
   const [testingService, setTestingService] = useState<Service | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<Partial<Record<Service, ConnectionStatus>>>({});
   const toast = useToast();
@@ -136,7 +151,7 @@ export function AdminSettingsForm() {
     void run();
   }, [toast]);
 
-  const normalizedPayload = (extra?: { testJellyfin?: boolean; testLidarr?: boolean }) => ({
+  const normalizedPayload = (extra?: { testJellyfin?: boolean; testLidarr?: boolean; testEmail?: boolean }) => ({
     ...extra,
     appUrl: state.appUrl?.trim() ? state.appUrl.trim() : null,
     jellyfinUrl: state.jellyfinUrl?.trim() ? state.jellyfinUrl.trim() : null,
@@ -148,10 +163,17 @@ export function AdminSettingsForm() {
     lidarrMetadataProfileId: state.lidarrMetadataProfileId,
     lidarrMonitorMode: state.lidarrMonitorMode?.trim() ? state.lidarrMonitorMode.trim() : "all",
     requestAutoApprove: state.requestAutoApprove,
-    debugMode: state.debugMode
+    debugMode: state.debugMode,
+    smtpHost: state.smtpHost?.trim() ? state.smtpHost.trim() : null,
+    smtpPort: state.smtpPort,
+    smtpUsername: state.smtpUsername?.trim() ? state.smtpUsername.trim() : null,
+    smtpPassword: state.smtpPassword?.trim() ? state.smtpPassword.trim() : null,
+    smtpFrom: state.smtpFrom?.trim() ? state.smtpFrom.trim() : null,
+    timeLimitMinHours: state.timeLimitMinHours,
+    timeLimitMaxDays: state.timeLimitMaxDays
   });
 
-  const sendUpdate = async (extra?: { testJellyfin?: boolean; testLidarr?: boolean }) => {
+  const sendUpdate = async (extra?: { testJellyfin?: boolean; testLidarr?: boolean; testEmail?: boolean }) => {
     const response = await fetch("/api/settings", {
       method: "PUT",
       headers: {
@@ -265,6 +287,18 @@ export function AdminSettingsForm() {
     } else {
       toast.error(status.message ?? "Connection failed", "Connection Test");
     }
+  };
+
+  const sendTestEmail = async () => {
+    setTestingEmail(true);
+    let status: ConnectionStatus;
+    try {
+      status = await runConnectionTest(normalizedPayload({ testEmail: true }));
+    } finally {
+      setTestingEmail(false);
+    }
+    if (status.ok) toast.success("Test email sent. Check your inbox.", "Email");
+    else toast.error(status.message ?? "Failed to send test email", "Email");
   };
 
   // An edited URL or key has not been tested, so drop its mark
@@ -483,6 +517,98 @@ export function AdminSettingsForm() {
                   </label>
                 </div>
               </details>
+            </div>
+          </section>
+
+          <section className="space-y-4 rounded-2xl border border-[var(--edge)] bg-panel-2/30 p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="section-heading leading-none">Email (SMTP)</h2>
+              <button
+                type="button"
+                disabled={saving || testingEmail}
+                onClick={() => void sendTestEmail()}
+                className="btn-ghost w-fit rounded-lg text-xs"
+              >
+                <IconLink className="h-4 w-4" />
+                {testingEmail ? "Sending..." : "Send test email"}
+              </button>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block text-sm" htmlFor="smtp-host">
+                <span className="mb-2 block text-muted">Mail server</span>
+                <input
+                  id="smtp-host"
+                  value={state.smtpHost ?? ""}
+                  onChange={(event) => setState((prev) => ({ ...prev, smtpHost: event.target.value }))}
+                  className="field"
+                />
+              </label>
+              <label className="block text-sm" htmlFor="smtp-port">
+                <span className="mb-2 block text-muted">Port</span>
+                <input
+                  id="smtp-port"
+                  type="number"
+                  value={state.smtpPort ?? ""}
+                  onChange={(event) => setState((prev) => ({ ...prev, smtpPort: event.target.value ? Number(event.target.value) : null }))}
+                  className="field"
+                />
+              </label>
+              <label className="block text-sm" htmlFor="smtp-username">
+                <span className="mb-2 block text-muted">Username</span>
+                <input
+                  id="smtp-username"
+                  value={state.smtpUsername ?? ""}
+                  onChange={(event) => setState((prev) => ({ ...prev, smtpUsername: event.target.value }))}
+                  className="field"
+                />
+              </label>
+              <label className="block text-sm" htmlFor="smtp-password">
+                <span className="mb-2 block text-muted">Password</span>
+                <input
+                  id="smtp-password"
+                  type="password" autoComplete="new-password" value={state.smtpPassword ?? ""}
+                  onChange={(event) => setState((prev) => ({ ...prev, smtpPassword: event.target.value }))}
+                  className="field"
+                />
+              </label>
+              <label className="block text-sm" htmlFor="smtp-from">
+                <span className="mb-2 block text-muted">From address</span>
+                <input
+                  id="smtp-from"
+                  type="email" value={state.smtpFrom ?? ""}
+                  onChange={(event) => setState((prev) => ({ ...prev, smtpFrom: event.target.value }))}
+                  className="field"
+                />
+              </label>
+            </div>
+          </section>
+
+          <section className="space-y-4 rounded-2xl border border-[var(--edge)] bg-panel-2/30 p-5">
+            <h2 className="section-heading leading-none">Request time limits</h2>
+            <p className="text-xs text-muted">The range people can choose for how long to wait before a request counts as not found.</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block text-sm" htmlFor="time-limit-min">
+                <span className="mb-2 block text-muted">Minimum (hours)</span>
+                <input
+                  id="time-limit-min"
+                  type="number"
+                  min={1}
+                  value={state.timeLimitMinHours}
+                  onChange={(event) => setState((prev) => ({ ...prev, timeLimitMinHours: Number(event.target.value) }))}
+                  className="field"
+                />
+              </label>
+              <label className="block text-sm" htmlFor="time-limit-max">
+                <span className="mb-2 block text-muted">Maximum (days)</span>
+                <input
+                  id="time-limit-max"
+                  type="number"
+                  min={1}
+                  value={state.timeLimitMaxDays}
+                  onChange={(event) => setState((prev) => ({ ...prev, timeLimitMaxDays: Number(event.target.value) }))}
+                  className="field"
+                />
+              </label>
             </div>
           </section>
         </div>

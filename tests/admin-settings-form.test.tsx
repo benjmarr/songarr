@@ -100,3 +100,40 @@ describe("AdminSettingsForm connection marks", () => {
     expect(fetchMock.mock.calls.some(([, init]) => String(init?.body).includes("testJellyfin"))).toBe(false);
   });
 });
+
+describe("AdminSettingsForm email and time limits", () => {
+  it("shows the SMTP and range values and submits them", async () => {
+    const fetchMock = mockServer(
+      { jellyfin: json({ ok: true }), lidarr: json({ ok: true }) },
+      { smtpHost: "smtp.test", smtpPort: 587, smtpUsername: "u", smtpPassword: "********", smtpFrom: "a@b.co", timeLimitMinHours: 6, timeLimitMaxDays: 30 }
+    );
+    const { AdminSettingsForm } = await import("../components/admin-settings-form");
+    render(<AdminSettingsForm />);
+
+    expect((await screen.findByLabelText("Mail server") as HTMLInputElement).value).toBe("smtp.test");
+    expect((screen.getByLabelText("Port") as HTMLInputElement).value).toBe("587");
+    expect((screen.getByLabelText("From address") as HTMLInputElement).value).toBe("a@b.co");
+    expect((screen.getByLabelText("Minimum (hours)") as HTMLInputElement).value).toBe("6");
+    fireEvent.change(screen.getByLabelText("Maximum (days)"), { target: { value: "14" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await vi.waitFor(() => {
+      const saved = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT" && String(init.body).includes("appUrl"));
+      expect(JSON.parse(String(saved?.[1]?.body))).toMatchObject({
+        smtpHost: "smtp.test", smtpPort: 587, smtpPassword: "********", smtpFrom: "a@b.co", timeLimitMinHours: 6, timeLimitMaxDays: 14
+      });
+    });
+  });
+
+  it("sends a test email with the form values and toasts the result", async () => {
+    const fetchMock = mockServer({ jellyfin: json({ ok: true }), lidarr: json({ ok: true }) }, { smtpHost: "smtp.test", smtpPort: 587, smtpFrom: "a@b.co" });
+    const { AdminSettingsForm } = await import("../components/admin-settings-form");
+    render(<AdminSettingsForm />);
+    await screen.findByLabelText("Mail server");
+    fetchMock.mockImplementationOnce(async () => json({ ok: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Send test email" }));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const call = fetchMock.mock.calls.find(([, init]) => String(init?.body).includes("testEmail"));
+    expect(JSON.parse(String(call?.[1]?.body)).testEmail).toBe(true);
+  });
+});
