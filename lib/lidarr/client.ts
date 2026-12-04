@@ -1,5 +1,6 @@
 import { clearJsonCache, fromJsonCache, invalidateJsonCacheNamespace } from "@/lib/cache/json-cache";
 import { getCoverFallbackImages } from "@/lib/metadata/covers";
+import { isExactTitleMatch, isSameRelease, searchPopularReleases, type PopularRelease } from "@/lib/metadata/popular-releases";
 
 export type LidarrImage = {
   coverType?: string;
@@ -41,6 +42,8 @@ export type LidarrAlbumSearchResult = {
   releaseStatuses?: string[];
   overview?: string;
   images?: LidarrImage[];
+  /** Song title, when the release was found because one of its tracks matched the search */
+  matchedSong?: string;
 };
 
 export type LidarrSongSearchResult = {
@@ -1875,6 +1878,26 @@ export class LidarrClient {
     return filterArtistSearchResults(sorted, term).map((artist) => this.withTransformedImages(artist));
   }
 
+  private async resolvePopularReleases(releases: PopularRelease[]): Promise<LidarrAlbumSearchResult[]> {
+    const resolved = await Promise.all(
+      releases.map(async (release) => {
+        const raw = await this.tryRequest<unknown[]>(
+          `/api/v1/album/lookup?term=${encodeURIComponent(`${release.artistName} ${release.albumTitle}`)}`
+        );
+        const candidates = (raw ?? [])
+          .map(normalizeAlbum)
+          .filter((album): album is LidarrAlbumSearchResult => Boolean(album));
+        const match =
+          candidates.find((album) => isSameRelease(album, release, true)) ??
+          candidates.find((album) => isSameRelease(album, release));
+        if (!match) return null;
+        return release.songTitle ? { ...match, matchedSong: release.songTitle } : match;
+      })
+    );
+
+    return resolved.filter((album): album is LidarrAlbumSearchResult => album !== null);
+  }
+
   async searchDiscover(term: string, metadataProfileId?: number | null): Promise<LidarrDiscoverSearchResult> {
     return this.fromCache(
       `discover:${normalizeText(term) ?? term}:${metadataProfileId ?? "default"}`,
@@ -1883,12 +1906,15 @@ export class LidarrClient {
         const encoded = encodeURIComponent(term);
         const rules = await this.getReleaseFilterRules(metadataProfileId);
 
-        const [artists, albumsRaw, songsRaw, libraryAlbumsRaw] = await Promise.all([
+        const [artists, albumsRaw, songsRaw, libraryAlbumsRaw, popularReleases] = await Promise.all([
           this.searchArtists(term),
           this.tryRequest<unknown[]>(`/api/v1/album/lookup?term=${encoded}`),
           this.tryRequest<unknown[]>(`/api/v1/song/lookup?term=${encoded}`),
-          this.getAllAlbums()
+          this.getAllAlbums(),
+          searchPopularReleases(term)
         ]);
+        const popularAlbums = (await this.resolvePopularReleases(popularReleases))
+          .filter((album) => isReleaseAllowedByRules(album, rules));
 
         const lookupAlbums = (albumsRaw ?? [])
           .map(normalizeAlbum)
@@ -1913,27 +1939,24 @@ export class LidarrClient {
 
           return normalizedArtist === normalizedTerm || normalizedArtist.startsWith(normalizedTerm);
         });
-        const artistScopedAlbums = strongArtistMatches.length > 0
-          ? lookupAlbums.filter((album) =>
-              strongArtistMatches.some((artist) =>
-                matchesArtistIdentity(album, artist.foreignArtistId ?? "", artist.artistName)
-              )
-            ).filter((album) => isReleaseAllowedByRules(album, rules))
+        // An artist named like the search scopes results to that artist, but an album titled exactly
+        // like the search still counts (a tribute band called "Dark Side of the Moon" must not hide it)
+        const keepForArtistSearch = (album: LidarrAlbumSearchResult) =>
+          isExactTitleMatch(album.title, term) ||
+          strongArtistMatches.some((artist) =>
+            matchesArtistIdentity(album, artist.foreignArtistId ?? "", artist.artistName)
+          );
+        const artistScopedAlbums = (strongArtistMatches.length > 0
+          ? lookupAlbums.filter(keepForArtistSearch)
           : rankAlbumSearchResults(lookupAlbums, term)
-              .filter((album) => isReleaseAllowedByRules(album, rules));
-        const libraryAlbumsMatchingTerm = libraryAlbums.filter((album) => {
-          if (!matchesAlbumSearchTerm(album, term)) {
-            return false;
-          }
-
-          return strongArtistMatches.length === 0
-            ? true
-            : strongArtistMatches.some((artist) =>
-                matchesArtistIdentity(album, artist.foreignArtistId ?? "", artist.artistName)
-              );
-        }).filter((album) => isReleaseAllowedByRules(album, rules));
+        ).filter((album) => isReleaseAllowedByRules(album, rules));
+        const libraryAlbumsMatchingTerm = libraryAlbums
+          .filter((album) => matchesAlbumSearchTerm(album, term))
+          .filter((album) => strongArtistMatches.length === 0 || keepForArtistSearch(album))
+          .filter((album) => isReleaseAllowedByRules(album, rules));
         const releases = await this.hydrateDiscoverAlbumResults(
           this.mergeAlbumCollections(
+            popularAlbums,
             artistScopedAlbums,
             artistExpandedAlbums,
             songMatchedAlbums,

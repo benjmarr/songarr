@@ -37,6 +37,7 @@ type Album = {
   releaseStatuses?: string[];
   overview?: string;
   images?: ImageAsset[];
+  matchedSong?: string;
   isTracked?: boolean;
   hasFiles?: boolean;
 };
@@ -84,7 +85,7 @@ const emptyResults: DiscoveryResults = {
   singles: []
 };
 
-const DEFAULT_RELEASE_SORT: ReleaseSort = "newest";
+const DEFAULT_RELEASE_SORT: ReleaseSort = "relevance";
 const DISCOVER_RELEASE_GRID_CLASS_NAME =
   "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]";
 const DISCOVER_RELEASE_CARD_CLASS_NAME =
@@ -1083,7 +1084,7 @@ export function DiscoverClient({ homeData }: DiscoverClientProps) {
                   aria-controls="discover-sort-menu"
                   onClick={() => setIsSortMenuOpen((open) => !open)}
                 >
-                  <span>{RELEASE_SORT_OPTIONS.find((option) => option.value === sort)?.label ?? "Newest first"}</span>
+                  <span>{RELEASE_SORT_OPTIONS.find((option) => option.value === sort)?.label ?? "Best match"}</span>
                   <IconChevronDown className={`h-4 w-4 transition-transform ${isSortMenuOpen ? "rotate-180" : ""}`} />
                 </button>
 
@@ -1293,6 +1294,11 @@ export function DiscoverClient({ homeData }: DiscoverClientProps) {
                         <h3 className={RELEASE_TITLE_CLASS_NAME}>{album.title}</h3>
                       )}
                       <p className="truncate text-sm text-muted">{album.artistName}</p>
+                      {album.matchedSong ? (
+                        <p className="truncate text-xs text-accent" title={`Contains “${album.matchedSong}”`}>
+                          ♪ {album.matchedSong}
+                        </p>
+                      ) : null}
                       <p className="mt-1.5 text-xs text-muted">
                         {getReleaseYearLabel(album.releaseDate)}
                       </p>
@@ -1398,6 +1404,11 @@ export function DiscoverClient({ homeData }: DiscoverClientProps) {
                         <h3 className={RELEASE_TITLE_CLASS_NAME}>{single.title}</h3>
                       )}
                       <p className="truncate text-sm text-muted">{single.artistName}</p>
+                      {single.matchedSong ? (
+                        <p className="truncate text-xs text-accent" title={`Contains “${single.matchedSong}”`}>
+                          ♪ {single.matchedSong}
+                        </p>
+                      ) : null}
                       <p className="mt-1.5 text-xs text-muted">
                         {getReleaseYearLabel(single.releaseDate)}
                       </p>

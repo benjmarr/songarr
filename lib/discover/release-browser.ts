@@ -5,9 +5,10 @@ type ReleaseLike = {
   releaseStatuses?: string[];
 };
 
-export type ReleaseSort = "newest" | "oldest" | "az" | "za";
+export type ReleaseSort = "relevance" | "newest" | "oldest" | "az" | "za";
 
 export const RELEASE_SORT_OPTIONS: Array<{ value: ReleaseSort; label: string }> = [
+  { value: "relevance", label: "Best match" },
   { value: "newest", label: "Newest first" },
   { value: "oldest", label: "Oldest first" },
   { value: "az", label: "Alphabetical A-Z" },
@@ -32,6 +33,9 @@ const noisySinglePattern =
   /\b(remix|mix|edit|radio|demo|promo|promotional|interview|dub|club|version|acoustic|instrumental|live)\b/i;
 
 export const sortReleases = <T extends ReleaseLike>(releases: T[], sort: ReleaseSort): T[] => {
+  // The server already ranks search results; keep that order
+  if (sort === "relevance") return [...releases];
+
   return [...releases].sort((left, right) => {
     const leftTimestamp = getReleaseTimestamp(left.releaseDate);
     const rightTimestamp = getReleaseTimestamp(right.releaseDate);
