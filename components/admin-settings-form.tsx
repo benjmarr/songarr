@@ -724,7 +724,9 @@ export function AdminSettingsForm() {
               </div>
             </section>
           ) : null}
+        </div>
 
+        <div className="lg:col-span-2">
           <button type="submit" disabled={saving} className="btn-primary w-full py-3">
             {saving ? (
               <span className="flex items-center gap-2">
