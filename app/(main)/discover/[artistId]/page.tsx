@@ -17,6 +17,7 @@ import {
 } from "@/lib/discover/release-browser";
 import { pickPreferredImageUrl, type ImageAsset } from "@/lib/image-selection";
 import { getSafeReturnPath } from "@/lib/navigation/return-path";
+import { markRequested } from "@/lib/discover/mark-requested";
 import { useProgressiveCount } from "@/lib/use-progressive-count";
 
 type ArtistDetails = {
@@ -288,6 +289,14 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
       setSubmitting(null);
       return;
     }
+
+    setData((prev) =>
+      prev && {
+        ...prev,
+        albums: markRequested(prev.albums, album),
+        singles: markRequested(prev.singles, album)
+      }
+    );
 
     if (payload.duplicate) {
       toast.info("This album has already been requested.", "Requests");

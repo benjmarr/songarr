@@ -174,6 +174,8 @@ function AlbumDetailContent({ artistId, albumId }: AlbumDetailContentProps) {
       return;
     }
 
+    setData((prev) => prev && { ...prev, isTracked: true });
+
     if (payload.duplicate) {
       toast.info(`This ${releaseLabel} has already been requested.`, "Requests");
     } else {
