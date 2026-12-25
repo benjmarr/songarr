@@ -164,7 +164,9 @@ export function RequestsTable({ admin = false }: Props) {
 
     setActing(null);
     if (action === "retry" && payload.request?.status === "FAILED") {
-      toast.error(payload.request.failureReason ?? "Lidarr couldn't take the request", "Requests");
+      // Lidarr's own errors are raw JSON; the row keeps the detail for admins
+      const reason = payload.request.failureReason;
+      toast.error(reason && !reason.startsWith("Lidarr API error") ? reason : "Lidarr couldn't take the request.", "Requests");
     } else {
       toast.success(
         action === "retry" ? "Trying again: Lidarr is searching." : action === "approve" ? "Request approved." : "Request rejected.",

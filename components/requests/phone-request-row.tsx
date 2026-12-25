@@ -43,12 +43,12 @@ export function PhoneRequestRow({ title, subtitle, status, failureReason, onRetr
           <p className="line-clamp-2 text-xs text-danger">{failureReason}</p>
         ) : null}
         {onRetry && status === "FAILED" ? (
-          <button type="button" onClick={onRetry} disabled={retrying} className="mt-1 min-h-9 text-xs font-semibold text-accent underline-offset-2 hover:underline disabled:opacity-60">
+          <button type="button" onClick={onRetry} disabled={retrying} className="btn-ghost mt-1.5 min-h-9 w-fit">
             {retrying ? "Trying again..." : "Try again"}
           </button>
         ) : null}
         {jellyfinUrl && getRequestStatusGroup(status) === "ready" ? (
-          <a href={jellyfinUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-9 items-center text-xs font-semibold text-accent underline-offset-2 hover:underline">
+          <a href={jellyfinUrl} target="_blank" rel="noopener noreferrer" className="btn-ghost mt-1.5 min-h-9 w-fit">
             Open in Jellyfin
           </a>
         ) : null}
