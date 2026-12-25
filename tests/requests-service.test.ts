@@ -132,6 +132,7 @@ describe("request service", () => {
         artistName: "U2",
         foreignArtistId: "artist-u2",
         monitorMode: "none",
+        albumsToMonitor: ["album-war"],
         monitored: false,
         searchForMissingAlbums: false
       })

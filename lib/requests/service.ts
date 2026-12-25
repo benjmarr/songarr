@@ -329,6 +329,9 @@ const submitAlbumToLidarr = async (input: {
       metadataProfileId,
       rootFolderPath: rootFolderPath!,
       monitorMode: "none",
+      // Lidarr applies monitorMode to every album once the artist finishes loading, which
+      // unmarked the requested album a few seconds after we marked it; listing it here keeps it wanted
+      albumsToMonitor: input.foreignAlbumId ? [input.foreignAlbumId] : [],
       monitored: false,
       searchForMissingAlbums: false
     });

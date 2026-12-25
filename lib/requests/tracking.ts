@@ -43,6 +43,11 @@ export const trackAlbumRequests = async (client: LidarrClient, range: TimeLimitR
         }
         continue;
       }
+      // Lidarr can unmark a requested album (it did after adding a new artist): mark it wanted and search again
+      if (r.status === RequestStatus.SUBMITTED && lidarrAlbum.monitored === false) {
+        await client.setAlbumsMonitored([lidarrAlbum.id], true);
+        await client.triggerAlbumSearch([lidarrAlbum.id]);
+      }
 
       const reason = r.status === RequestStatus.SUBMITTED ? pastLimit(r, range, now) : null;
       if (!reason) continue;

@@ -7,6 +7,8 @@ vi.mock("@/lib/notifications/notify", () => ({ notifyRequestEvent }));
 
 const client = {
   getAlbumById: vi.fn(),
+  setAlbumsMonitored: vi.fn(),
+  triggerAlbumSearch: vi.fn(),
   getAlbumsByArtistId: vi.fn(),
   isAlbumFullyAvailable: vi.fn()
 };
@@ -63,6 +65,24 @@ describe("trackAlbumRequests", () => {
     });
     expect(notifyRequestEvent).toHaveBeenCalledTimes(1);
     expect(notifyRequestEvent).toHaveBeenCalledWith({ userId: "u1", kind: "ready", artistName: "U2", albumTitle: "War" });
+  });
+
+  it("marks a requested album as wanted again when Lidarr has unmarked it, and searches for it", async () => {
+    req.findMany.mockResolvedValue([album()]);
+    client.getAlbumById.mockResolvedValue({ id: 99, monitored: false });
+    client.isAlbumFullyAvailable.mockReturnValue(false);
+    await run();
+    expect(client.setAlbumsMonitored).toHaveBeenCalledWith([99], true);
+    expect(client.triggerAlbumSearch).toHaveBeenCalledWith([99]);
+  });
+
+  it("leaves wanted albums and failed requests alone", async () => {
+    req.findMany.mockResolvedValue([album(), album({ id: "r2", lidarrAlbumId: 98, status: "FAILED", stuck: true })]);
+    client.getAlbumById.mockImplementation(async (id: number) => ({ id, monitored: id === 99 }));
+    client.isAlbumFullyAvailable.mockReturnValue(false);
+    await run();
+    expect(client.setAlbumsMonitored).not.toHaveBeenCalled();
+    expect(client.triggerAlbumSearch).not.toHaveBeenCalled();
   });
 
   it("does not notify when another run won", async () => {

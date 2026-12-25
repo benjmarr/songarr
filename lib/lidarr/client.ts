@@ -140,6 +140,8 @@ type AddArtistInput = {
   metadataProfileId?: number;
   rootFolderPath: string;
   monitorMode: string;
+  // Foreign album IDs Lidarr keeps wanted when it finishes adding the artist; "monitorMode" covers all others
+  albumsToMonitor?: string[];
   monitored?: boolean;
   searchForMissingAlbums?: boolean;
 };
@@ -2578,6 +2580,7 @@ export class LidarrClient {
         monitored: input.monitored ?? true,
         addOptions: {
           monitor: input.monitorMode,
+          albumsToMonitor: input.albumsToMonitor ?? [],
           searchForMissingAlbums: input.searchForMissingAlbums ?? true
         }
       })

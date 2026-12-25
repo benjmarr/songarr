@@ -62,6 +62,22 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("tells Lidarr which albums to keep wanted when it adds an artist, so its post-add step can't unmark them", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ id: 41 })));
+
+    await new LidarrClient("http://lidarr:8686", "key").addArtist({
+      artistName: "Bon Jovi",
+      foreignArtistId: "artist-bj",
+      qualityProfileId: 1,
+      rootFolderPath: "/music",
+      monitorMode: "none",
+      albumsToMonitor: ["album-new-jersey"]
+    });
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.addOptions).toMatchObject({ monitor: "none", albumsToMonitor: ["album-new-jersey"] });
+  });
+
   it("keeps the existing album when lookup results do not match the requested foreign album id", async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
