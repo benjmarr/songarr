@@ -77,7 +77,13 @@ export async function POST(req: NextRequest) {
 
     await getRuntimeSecret();
 
-    const body = loginSchema.parse(await req.json());
+    let json: unknown;
+    try {
+      json = await req.json();
+    } catch {
+      return jsonError("Invalid request body", 400);
+    }
+    const body = loginSchema.parse(json);
 
     const limit = await enforceLoginRateLimit(req, body.username);
     if (!limit.allowed) {
