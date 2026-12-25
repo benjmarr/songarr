@@ -336,7 +336,10 @@ const submitAlbumToLidarr = async (input: {
       qualityProfileId: qualityProfileId!,
       metadataProfileId,
       rootFolderPath: rootFolderPath!,
-      monitorMode: "none",
+      // Lidarr forces the artist unmonitored when this is "none", whatever "monitored" says. With an album
+      // list Lidarr ignores this for albums, so "unknown" keeps the artist monitored and only the list wanted.
+      // No list (no album ID): stay on "none" so nothing else gets wanted; tracking monitors the artist later.
+      monitorMode: input.foreignAlbumId ? "unknown" : "none",
       // Lidarr applies monitorMode to every album once the artist finishes loading, which
       // unmarked the requested album a few seconds after we marked it; listing it here keeps it wanted
       albumsToMonitor: input.foreignAlbumId ? [input.foreignAlbumId] : [],

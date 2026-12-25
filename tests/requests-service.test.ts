@@ -132,7 +132,8 @@ describe("request service", () => {
       expect.objectContaining({
         artistName: "U2",
         foreignArtistId: "artist-u2",
-        monitorMode: "none",
+        // Lidarr forces the artist unmonitored for "none"; with an album list, "unknown" leaves only that album wanted
+        monitorMode: "unknown",
         albumsToMonitor: ["album-war"],
         // Lidarr's Wanted list and automatic grabbing skip albums whose artist isn't monitored
         monitored: true,
