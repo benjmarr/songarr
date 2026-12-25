@@ -11,6 +11,19 @@ export const hashPassword = async (password: string): Promise<string> => {
   return `${salt}:${derived.toString("hex")}`;
 };
 
+// Used when no user/passwordHash exists, so a login attempt still pays the cost of a real scrypt
+// verify. Without this, an unknown username returns ~instantly while a known one takes as long as
+// scrypt does, letting an attacker enumerate valid usernames purely from response time.
+let dummyPasswordHashPromise: Promise<string> | null = null;
+
+export const getDummyPasswordHash = async (): Promise<string> => {
+  if (!dummyPasswordHashPromise) {
+    dummyPasswordHashPromise = hashPassword(randomBytes(32).toString("hex"));
+  }
+
+  return dummyPasswordHashPromise;
+};
+
 export const verifyPassword = async (password: string, stored: string): Promise<boolean> => {
   const [salt, hashHex] = stored.split(":");
   if (!salt || !hashHex) {
