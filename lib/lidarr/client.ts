@@ -2738,6 +2738,14 @@ export class LidarrClient {
     await this.invalidateCaches();
   }
 
+  // Lidarr's "Search Monitored" for one artist
+  async triggerArtistSearch(artistId: number): Promise<void> {
+    await this.request<Record<string, unknown>>("/api/v1/command", {
+      method: "POST",
+      body: JSON.stringify({ name: "ArtistSearch", artistId })
+    });
+  }
+
   async setAlbumsMonitored(albumIds: number[], monitored: boolean = true): Promise<void> {
     const uniqueAlbumIds = [...new Set(albumIds.filter((albumId) => Number.isFinite(albumId) && albumId > 0))];
     if (uniqueAlbumIds.length === 0) {

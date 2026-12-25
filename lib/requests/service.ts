@@ -472,24 +472,32 @@ export const createAlbumRequest = async (input: CreateAlbumRequestInput) => {
   }
 };
 
-export const approvePendingRequest = async (requestId: string) => {
+// Approving a pending request and retrying a failed one both claim it, then send it to Lidarr.
+// A retry always restarts the time limit: Lidarr may already have it marked from the first attempt.
+const claimAndSubmit = async (requestId: string, from: typeof RequestStatus.PENDING | typeof RequestStatus.FAILED) => {
   const request = await prisma.request.findUnique({ where: { id: requestId } });
   if (!request) {
     throw new Error("Request not found");
   }
 
-  if (request.status !== RequestStatus.PENDING) {
+  if (request.status !== from) {
     return request;
   }
 
-  // Only one approver can move PENDING -> APPROVED; whoever loses the race gets the current request back
+  const retry = from === RequestStatus.FAILED;
+  // Only one person can claim it; whoever loses the race gets the current request back
   const claimed = await prisma.request.updateMany({
-    where: { id: requestId, status: RequestStatus.PENDING },
-    data: { status: RequestStatus.APPROVED }
+    where: { id: requestId, status: from },
+    data: retry ? { status: RequestStatus.APPROVED, stuck: false, failureReason: null } : { status: RequestStatus.APPROVED }
   });
   if (claimed.count === 0) {
     return (await prisma.request.findUnique({ where: { id: requestId } })) ?? request;
   }
+
+  const submitted = (exists: boolean) =>
+    exists && !retry
+      ? { status: RequestStatus.ALREADY_EXISTS }
+      : { status: RequestStatus.SUBMITTED, submittedAt: new Date() };
 
   try {
     if (request.requestType === RequestType.ALBUM) {
@@ -507,8 +515,7 @@ export const approvePendingRequest = async (requestId: string) => {
       return prisma.request.update({
         where: { id: requestId },
         data: {
-          status: result.exists ? RequestStatus.ALREADY_EXISTS : RequestStatus.SUBMITTED,
-        ...(result.exists ? {} : { submittedAt: new Date() }),
+          ...submitted(result.exists),
           lidarrArtistId: result.lidarrArtistId ?? null,
           lidarrAlbumId: result.lidarrAlbumId,
           lidarrResponse: toInputJsonValue(result.payload),
@@ -522,12 +529,15 @@ export const approvePendingRequest = async (requestId: string) => {
       foreignArtistId: request.foreignArtistId ?? undefined,
       mbid: request.mbid ?? undefined
     });
+    if (retry && result.exists) {
+      const { client } = await getLidarrClientOrThrow();
+      await client.triggerArtistSearch(result.lidarrArtistId);
+    }
 
     return prisma.request.update({
       where: { id: requestId },
       data: {
-        status: result.exists ? RequestStatus.ALREADY_EXISTS : RequestStatus.SUBMITTED,
-        ...(result.exists ? {} : { submittedAt: new Date() }),
+        ...submitted(result.exists),
         lidarrArtistId: result.lidarrArtistId,
         lidarrResponse: toInputJsonValue(result.payload),
         failureReason: null
@@ -539,13 +549,20 @@ export const approvePendingRequest = async (requestId: string) => {
       where: { id: requestId },
       data: { status: RequestStatus.FAILED, failureReason: reason }
     });
-    await notifyRequestEvent({
-      kind: "failed",
-      userId: request.requestedById,
-      artistName: request.artistName,
-      albumTitle: request.albumTitle ?? undefined,
-      reason
-    });
+    // A retry shows its error on screen; only a first failure is worth an email or phone notification
+    if (!retry) {
+      await notifyRequestEvent({
+        kind: "failed",
+        userId: request.requestedById,
+        artistName: request.artistName,
+        albumTitle: request.albumTitle ?? undefined,
+        reason
+      });
+    }
     return failed;
   }
 };
+
+export const approvePendingRequest = (requestId: string) => claimAndSubmit(requestId, RequestStatus.PENDING);
+
+export const retryFailedRequest = (requestId: string) => claimAndSubmit(requestId, RequestStatus.FAILED);

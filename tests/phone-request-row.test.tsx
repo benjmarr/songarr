@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { formatRelativeDay, PhoneRequestRow } from "@/components/requests/phone-request-row";
 
 afterEach(() => cleanup());
@@ -50,5 +50,18 @@ describe("PhoneRequestRow", () => {
     );
 
     expect(screen.queryByText("Not found after 3 days")).toBeNull();
+  });
+
+  it("offers Try again on a failed request", () => {
+    const onRetry = vi.fn();
+    render(<PhoneRequestRow title="Pump" subtitle="Aerosmith · today" status="FAILED" onRetry={onRetry} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers Try again only on failed requests", () => {
+    render(<PhoneRequestRow title="Pump" subtitle="Aerosmith · today" status="SUBMITTED" onRetry={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });

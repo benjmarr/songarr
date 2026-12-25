@@ -1,14 +1,14 @@
-import { RequestStatus } from "@prisma/client";
+import { RequestStatus, Role } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
 import { jsonError, jsonOk } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
-import { approvePendingRequest } from "@/lib/requests/service";
+import { approvePendingRequest, retryFailedRequest } from "@/lib/requests/service";
 
 const updateSchema = z.object({
-  action: z.enum(["approve", "reject"])
+  action: z.enum(["approve", "reject", "retry"])
 });
 
 export async function PATCH(
@@ -19,9 +19,20 @@ export async function PATCH(
     const blocked = await validateMutationRequest(req);
     if (blocked) return blocked;
 
-    await requireAdmin(req);
     const { id } = await context.params;
     const body = updateSchema.parse(await req.json());
+
+    // "Try again" is for the person who made the request, and admins
+    if (body.action === "retry") {
+      const user = await requireUser(req);
+      const existing = await prisma.request.findUnique({ where: { id }, select: { requestedById: true } });
+      if (!existing || (existing.requestedById !== user.id && user.role !== Role.ADMIN)) {
+        return jsonError("Request not found", 404);
+      }
+      return jsonOk({ request: await retryFailedRequest(id) });
+    }
+
+    await requireAdmin(req);
 
     if (body.action === "reject") {
       const request = await prisma.request.update({

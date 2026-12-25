@@ -80,6 +80,16 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
     expect(body.monitorNewItems).toBe("none");
   });
 
+  it("asks Lidarr to search one artist's monitored albums with its ArtistSearch command", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ id: 1 })));
+
+    await new LidarrClient("http://lidarr:8686", "key").triggerArtistSearch(25);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("http://lidarr:8686/api/v1/command");
+    expect(JSON.parse(String(init?.body))).toEqual({ name: "ArtistSearch", artistId: 25 });
+  });
+
   it("monitors artists through Lidarr's bulk editor without letting their future releases download on their own", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse([])));
 

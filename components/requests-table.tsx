@@ -139,7 +139,7 @@ export function RequestsTable({ admin = false }: Props) {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  const onModerate = async (id: string, action: "approve" | "reject") => {
+  const onModerate = async (id: string, action: "approve" | "reject" | "retry") => {
     setActing(id);
 
     const response = await fetch(`/api/requests/${id}`, {
@@ -150,7 +150,7 @@ export function RequestsTable({ admin = false }: Props) {
       body: JSON.stringify({ action })
     });
 
-    const payload = (await response.json()) as { error?: string };
+    const payload = (await response.json()) as { error?: string; request?: { status?: string; failureReason?: string | null } };
 
     if (!response.ok) {
       toast.error(payload.error ?? "Failed to update request", "Requests");
@@ -159,7 +159,14 @@ export function RequestsTable({ admin = false }: Props) {
     }
 
     setActing(null);
-    toast.success(action === "approve" ? "Request approved." : "Request rejected.", "Requests");
+    if (action === "retry" && payload.request?.status === "FAILED") {
+      toast.error(payload.request.failureReason ?? "Lidarr couldn't take the request", "Requests");
+    } else {
+      toast.success(
+        action === "retry" ? "Trying again: Lidarr is searching." : action === "approve" ? "Request approved." : "Request rejected.",
+        "Requests"
+      );
+    }
     await load();
   };
 
@@ -274,6 +281,16 @@ export function RequestsTable({ admin = false }: Props) {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={item.status} />
+                    {item.status === "FAILED" ? (
+                      <button
+                        type="button"
+                        disabled={acting === item.id}
+                        onClick={() => void onModerate(item.id, "retry")}
+                        className="btn-ghost min-h-9"
+                      >
+                        {acting === item.id ? "Working..." : "Try again"}
+                      </button>
+                    ) : null}
                     {admin ? (
                       <>
                         {item.status === "PENDING" && (
@@ -386,6 +403,8 @@ export function RequestsTable({ admin = false }: Props) {
                 subtitle={`${item.artistName} · ${formatRelativeDay(item.createdAt)}`}
                 status={item.status}
                 failureReason={item.failureReason}
+                onRetry={() => void onModerate(item.id, "retry")}
+                retrying={acting === item.id}
               />
             ))}
           </div>
