@@ -55,10 +55,14 @@ const getLidarrClientOrThrow = async () => {
   };
 };
 
-const hasDuplicateArtistRequest = async (foreignArtistId?: string) => {
+// Serialises the duplicate check and insert per release, so two identical requests at once can't both pass the check
+const lockRelease = (tx: Prisma.TransactionClient, key: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+
+const hasDuplicateArtistRequest = async (tx: Prisma.TransactionClient, foreignArtistId?: string) => {
   if (!foreignArtistId) return null;
 
-  return prisma.request.findFirst({
+  return tx.request.findFirst({
     where: {
       requestType: RequestType.ARTIST,
       foreignArtistId,
@@ -67,13 +71,13 @@ const hasDuplicateArtistRequest = async (foreignArtistId?: string) => {
   });
 };
 
-const hasDuplicateAlbumRequest = async (input: {
+const hasDuplicateAlbumRequest = async (tx: Prisma.TransactionClient, input: {
   foreignAlbumId?: string;
   artistName: string;
   albumTitle: string;
 }) => {
   if (input.foreignAlbumId) {
-    return prisma.request.findFirst({
+    return tx.request.findFirst({
       where: {
         requestType: RequestType.ALBUM,
         foreignAlbumId: input.foreignAlbumId,
@@ -82,7 +86,7 @@ const hasDuplicateAlbumRequest = async (input: {
     });
   }
 
-  return prisma.request.findFirst({
+  return tx.request.findFirst({
     where: {
       requestType: RequestType.ALBUM,
       artistName: input.artistName,
@@ -347,59 +351,29 @@ const submitAlbumToLidarr = async (input: {
   };
 };
 
-const createPendingArtistRequest = async (input: CreateArtistRequestInput) => {
-  return prisma.request.create({
-    data: {
-      requestType: RequestType.ARTIST,
-      requestedById: input.requestedById,
-      artistName: input.artistName,
-      foreignArtistId: input.foreignArtistId,
-      mbid: input.mbid,
-      status: RequestStatus.PENDING
-    }
-  });
-};
-
-const createPendingAlbumRequest = async (input: CreateAlbumRequestInput) => {
-  return prisma.request.create({
-    data: {
-      requestType: RequestType.ALBUM,
-      requestedById: input.requestedById,
-      artistName: input.artistName,
-      albumTitle: input.albumTitle,
-      foreignArtistId: input.foreignArtistId,
-      foreignAlbumId: input.foreignAlbumId,
-      status: RequestStatus.PENDING
-    }
-  });
-};
-
 export const createArtistRequest = async (input: CreateArtistRequestInput) => {
-  const duplicate = await hasDuplicateArtistRequest(input.foreignArtistId);
-  if (duplicate) {
-    return {
-      request: duplicate,
-      duplicate: true
-    };
-  }
+  const claim = await prisma.$transaction(async (tx) => {
+    await lockRelease(tx, `artist:${input.foreignArtistId ?? input.artistName}`);
+    const duplicate = await hasDuplicateArtistRequest(tx, input.foreignArtistId);
+    if (duplicate) return { duplicate };
 
-  const config = await getRuntimeConfig();
-
-  if (!config.requestAutoApprove) {
-    const pending = await createPendingArtistRequest(input);
-    return { request: pending, duplicate: false };
-  }
-
-  const created = await prisma.request.create({
-    data: {
-      requestType: RequestType.ARTIST,
-      requestedById: input.requestedById,
-      artistName: input.artistName,
-      foreignArtistId: input.foreignArtistId,
-      mbid: input.mbid,
-      status: RequestStatus.APPROVED
-    }
+    const { requestAutoApprove } = await getRuntimeConfig();
+    const created = await tx.request.create({
+      data: {
+        requestType: RequestType.ARTIST,
+        requestedById: input.requestedById,
+        artistName: input.artistName,
+        foreignArtistId: input.foreignArtistId,
+        mbid: input.mbid,
+        status: requestAutoApprove ? RequestStatus.APPROVED : RequestStatus.PENDING
+      }
+    });
+    return { created, requestAutoApprove };
   });
+
+  if (claim.duplicate) return { request: claim.duplicate, duplicate: true };
+  const { created } = claim;
+  if (!claim.requestAutoApprove) return { request: created, duplicate: false };
 
   try {
     const result = await submitArtistToLidarr(input);
@@ -429,37 +403,29 @@ export const createArtistRequest = async (input: CreateArtistRequestInput) => {
 };
 
 export const createAlbumRequest = async (input: CreateAlbumRequestInput) => {
-  const duplicate = await hasDuplicateAlbumRequest({
-    foreignAlbumId: input.foreignAlbumId,
-    artistName: input.artistName,
-    albumTitle: input.albumTitle
+  const claim = await prisma.$transaction(async (tx) => {
+    await lockRelease(tx, `album:${input.foreignAlbumId ?? `${input.artistName}\u0000${input.albumTitle}`}`);
+    const duplicate = await hasDuplicateAlbumRequest(tx, input);
+    if (duplicate) return { duplicate };
+
+    const { requestAutoApprove } = await getRuntimeConfig();
+    const created = await tx.request.create({
+      data: {
+        requestType: RequestType.ALBUM,
+        requestedById: input.requestedById,
+        artistName: input.artistName,
+        albumTitle: input.albumTitle,
+        foreignArtistId: input.foreignArtistId,
+        foreignAlbumId: input.foreignAlbumId,
+        status: requestAutoApprove ? RequestStatus.APPROVED : RequestStatus.PENDING
+      }
+    });
+    return { created, requestAutoApprove };
   });
 
-  if (duplicate) {
-    return {
-      request: duplicate,
-      duplicate: true
-    };
-  }
-
-  const config = await getRuntimeConfig();
-
-  if (!config.requestAutoApprove) {
-    const pending = await createPendingAlbumRequest(input);
-    return { request: pending, duplicate: false };
-  }
-
-  const created = await prisma.request.create({
-    data: {
-      requestType: RequestType.ALBUM,
-      requestedById: input.requestedById,
-      artistName: input.artistName,
-      albumTitle: input.albumTitle,
-      foreignArtistId: input.foreignArtistId,
-      foreignAlbumId: input.foreignAlbumId,
-      status: RequestStatus.APPROVED
-    }
-  });
+  if (claim.duplicate) return { request: claim.duplicate, duplicate: true };
+  const { created } = claim;
+  if (!claim.requestAutoApprove) return { request: created, duplicate: false };
 
   try {
     const result = await submitAlbumToLidarr(input);

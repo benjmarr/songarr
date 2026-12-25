@@ -81,7 +81,7 @@ const fromAppConfig = async (config: AppConfig): Promise<RuntimeConfig> => {
   };
 };
 
-export const getRuntimeConfig = async (): Promise<RuntimeConfig> => {
+const loadRuntimeConfig = async (): Promise<RuntimeConfig> => {
   const persisted = await prisma.appConfig.findUnique({ where: { id: 1 } });
   const base = persisted ? await fromAppConfig(persisted) : defaultRuntimeConfig;
 
@@ -105,6 +105,22 @@ export const getRuntimeConfig = async (): Promise<RuntimeConfig> => {
     timeLimitMinHours: base.timeLimitMinHours,
     timeLimitMaxDays: base.timeLimitMaxDays
   };
+};
+
+// Every image proxy hit and API call reads this; a page of covers did one DB read and three decrypts
+// per image. Sharing the promise for a few seconds also merges those parallel reads into one.
+const CONFIG_TTL_MS = 5_000;
+let cached: { at: number; value: Promise<RuntimeConfig> } | null = null;
+
+export const getRuntimeConfig = (): Promise<RuntimeConfig> => {
+  if (cached && Date.now() - cached.at < CONFIG_TTL_MS) return cached.value;
+  const value = loadRuntimeConfig();
+  const entry = { at: Date.now(), value };
+  cached = entry;
+  value.catch(() => {
+    if (cached === entry) cached = null;
+  });
+  return value;
 };
 
 export type UpdateConfigInput = {
@@ -200,5 +216,6 @@ export const updateConfig = async (input: UpdateConfigInput): Promise<RuntimeCon
     data: updateData
   });
 
+  cached = null;
   return getRuntimeConfig();
 };

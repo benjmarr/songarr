@@ -53,6 +53,15 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
     vi.unstubAllGlobals();
   });
 
+  it("gives authenticated Lidarr calls a timeout so a stalled Lidarr can't hang a request", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ id: 5, title: "x" })));
+
+    await new LidarrClient("http://lidarr:8686", "key").getAlbumById(5);
+
+    const init = fetchMock.mock.calls[0][1];
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("keeps the existing album when lookup results do not match the requested foreign album id", async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
