@@ -133,14 +133,28 @@ export const invalidateJsonCacheNamespace = async (namespace: string): Promise<v
   }
 };
 
+const getCacheKey = async (namespace: string, scope: string) =>
+  `${namespace}:e${localCacheEpoch}:g${await getGeneration(namespace)}:${scope}`;
+
+// For stale-while-revalidate callers: look without loading, then store what they fetched themselves
+export const readJsonCache = async <T>(namespace: string, scope: string): Promise<T | undefined> => {
+  const cacheKey = await getCacheKey(namespace, scope);
+  return getCachedMemoryValue<T>(cacheKey) ?? (await getRedisValue<T>(cacheKey));
+};
+
+export const writeJsonCache = async (namespace: string, scope: string, value: unknown, ttlMs: number) => {
+  const cacheKey = await getCacheKey(namespace, scope);
+  setCachedMemoryValue(cacheKey, value, ttlMs);
+  await setRedisValue(cacheKey, value, ttlMs).catch(() => undefined);
+};
+
 export const fromJsonCache = async <T>(
   namespace: string,
   scope: string,
   ttlMs: number,
   loader: () => Promise<T>
 ): Promise<T> => {
-  const generation = await getGeneration(namespace);
-  const cacheKey = `${namespace}:e${localCacheEpoch}:g${generation}:${scope}`;
+  const cacheKey = await getCacheKey(namespace, scope);
   const inFlightKey = `${namespace}:e${localCacheEpoch}:pending:${scope}`;
 
   const cachedMemory = getCachedMemoryValue<T>(cacheKey);

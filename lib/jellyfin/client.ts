@@ -4,6 +4,8 @@ export type JellyfinAuthResult = {
   isAdmin: boolean;
 };
 
+const JELLYFIN_TIMEOUT_MS = 10_000;
+
 export class JellyfinClient {
   constructor(
     private readonly baseUrl: string,
@@ -16,7 +18,8 @@ export class JellyfinClient {
     const response = await fetch(url, {
       headers: {
         Authorization: getJellyfinAuthHeader(this.apiKey)
-      }
+      },
+      signal: AbortSignal.timeout(JELLYFIN_TIMEOUT_MS)
     });
 
     if (!response.ok) {
@@ -55,7 +58,8 @@ export const authenticateWithJellyfin = async (
       "Content-Type": "application/json",
       Authorization: getJellyfinAuthHeader()
     },
-    body: JSON.stringify({ Username: username, Pw: password })
+    body: JSON.stringify({ Username: username, Pw: password }),
+    signal: AbortSignal.timeout(JELLYFIN_TIMEOUT_MS)
   });
 
   if (!response.ok) {

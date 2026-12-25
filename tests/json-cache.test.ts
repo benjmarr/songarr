@@ -24,6 +24,25 @@ describe("json cache", () => {
     clearJsonCache();
   });
 
+  it("reads back a written value without running a loader, and finds nothing for an unknown key", async () => {
+    redisMock.get.mockResolvedValue(null);
+    const { readJsonCache, writeJsonCache } = await import("../lib/cache/json-cache");
+
+    expect(await readJsonCache("search", "pink")).toBeUndefined();
+    await writeJsonCache("search", "pink", { artists: ["P!nk"] }, 60_000);
+
+    expect(await readJsonCache("search", "pink")).toEqual({ artists: ["P!nk"] });
+    expect(redisMock.set).toHaveBeenCalledWith(expect.stringContaining("search:"), JSON.stringify({ value: { artists: ["P!nk"] } }), "PX", 60_000);
+  });
+
+  it("reads a value another process wrote to Redis", async () => {
+    redisMock.get.mockImplementation(async (key: string) =>
+      key.startsWith("cachegen:") ? "0" : JSON.stringify({ value: { from: "redis" } }));
+    const { readJsonCache } = await import("../lib/cache/json-cache");
+
+    expect(await readJsonCache("search", "pink")).toEqual({ from: "redis" });
+  });
+
   it("deduplicates concurrent loads and reuses cached values", async () => {
     redisMock.get.mockResolvedValue(null);
 

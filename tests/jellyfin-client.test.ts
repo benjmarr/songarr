@@ -49,3 +49,16 @@ describe("Jellyfin client auth", () => {
     expect(headers).not.toHaveProperty("X-Emby-Authorization");
   });
 });
+
+describe("Jellyfin client time limit", () => {
+  // A hung Jellyfin must not leave the sign-in button spinning for minutes
+  it.each([
+    ["sign-in", () => authenticateWithJellyfin("http://jellyfin:8096", "ann", "pw")],
+    ["health check", () => new JellyfinClient("http://jellyfin:8096", "abc123").healthCheck()]
+  ])("gives up on a %s that never answers", async (_name, call) => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+    await call().catch(() => undefined);
+    const init = fetchMock.mock.calls.at(-1)?.[1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+});

@@ -6,7 +6,7 @@ const prismaRequest = {
 };
 
 const getRuntimeConfig = vi.fn();
-const syncSubmittedAlbumRequests = vi.fn();
+const syncSubmittedAlbumRequestsIfStale = vi.fn();
 const withOptimizedImageUrlsForMany = vi.fn(async <T>(items: T[]) => items);
 
 const clientInstance = {
@@ -33,7 +33,7 @@ vi.mock("@/lib/settings/store", () => ({
 }));
 
 vi.mock("@/lib/requests/service", () => ({
-  syncSubmittedAlbumRequests
+  syncSubmittedAlbumRequestsIfStale
 }));
 
 vi.mock("@/lib/images", () => ({
@@ -104,7 +104,7 @@ describe("getDiscoverHomeData", () => {
         importedAt
       }
     ]);
-    syncSubmittedAlbumRequests.mockImplementation(async () => {
+    syncSubmittedAlbumRequestsIfStale.mockImplementation(async () => {
       callOrder.push("sync");
       return ["request-1"];
     });
@@ -116,7 +116,7 @@ describe("getDiscoverHomeData", () => {
     const { getDiscoverHomeData } = await import("../lib/discover/home");
     const result = await getDiscoverHomeData();
 
-    expect(syncSubmittedAlbumRequests).toHaveBeenCalledTimes(1);
+    expect(syncSubmittedAlbumRequestsIfStale).toHaveBeenCalledTimes(1);
     expect(callOrder).toEqual(["sync", "count"]);
     expect(result.queuedRequestCount).toBe(0);
     expect(result.readyToPlayCount).toBe(1);
@@ -142,7 +142,7 @@ describe("getDiscoverHomeData", () => {
     const { getDiscoverHomeData } = await import("../lib/discover/home");
     const result = await getDiscoverHomeData();
 
-    expect(syncSubmittedAlbumRequests).not.toHaveBeenCalled();
+    expect(syncSubmittedAlbumRequestsIfStale).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       freshPickCount: 0,
       queuedRequestCount: 2,

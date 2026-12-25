@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { LidarrClient } from "@/lib/lidarr/client";
 import { notifyRequestEvent } from "@/lib/notifications/notify";
 import { getRuntimeConfig } from "@/lib/settings/store";
-import { trackAlbumRequests, trackArtistRequests } from "@/lib/requests/tracking";
+import { monitorArtistForRequest, trackAlbumRequests, trackArtistRequests } from "@/lib/requests/tracking";
 
 export type CreateArtistRequestInput = {
   requestedById: string;
@@ -297,6 +297,13 @@ const submitAlbumToLidarr = async (input: {
     qualityProfileId: positiveNumber(existingArtist?.qualityProfileId) ?? config.lidarrQualityProfileId,
     metadataProfileId: positiveNumber(existingArtist?.metadataProfileId) ?? config.lidarrMetadataProfileId
   });
+  // Best effort: the album is already marked and searched, and tracking retries the artist later
+  const monitorExistingArtist = async (albumId: number) => {
+    if (existingArtist?.monitored !== false) return;
+    await monitorArtistForRequest(client, existingArtist.id, albumId).catch((error) =>
+      console.error("Monitoring artist in Lidarr failed", existingArtist?.id, error)
+    );
+  };
   const qualityProfileId = defaults.qualityProfileId;
   const metadataProfileId = defaults.metadataProfileId;
   const rootFolderPath = defaults.rootFolderPath;
@@ -307,6 +314,7 @@ const submitAlbumToLidarr = async (input: {
       const wasAlreadyMonitored = existingAlbum.monitored === true;
       await client.setAlbumsMonitored([existingAlbum.id], true);
       await client.triggerAlbumSearch([existingAlbum.id]);
+      await monitorExistingArtist(existingAlbum.id);
 
       return {
         exists: wasAlreadyMonitored,
@@ -328,8 +336,16 @@ const submitAlbumToLidarr = async (input: {
       qualityProfileId: qualityProfileId!,
       metadataProfileId,
       rootFolderPath: rootFolderPath!,
-      monitorMode: "none",
-      monitored: false,
+      // Lidarr forces the artist unmonitored when this is "none", whatever "monitored" says. With an album
+      // list Lidarr ignores this for albums, so "unknown" keeps the artist monitored and only the list wanted.
+      // No list (no album ID): stay on "none" so nothing else gets wanted; tracking monitors the artist later.
+      monitorMode: input.foreignAlbumId ? "unknown" : "none",
+      // Lidarr applies monitorMode to every album once the artist finishes loading, which
+      // unmarked the requested album a few seconds after we marked it; listing it here keeps it wanted
+      albumsToMonitor: input.foreignAlbumId ? [input.foreignAlbumId] : [],
+      // Lidarr's Wanted list and automatic grabbing skip albums whose artist isn't monitored
+      monitored: true,
+      monitorNewItems: "none",
       searchForMissingAlbums: false
     });
   }
@@ -342,6 +358,7 @@ const submitAlbumToLidarr = async (input: {
 
   await client.setAlbumsMonitored([resolvedAlbum.id], true);
   await client.triggerAlbumSearch([resolvedAlbum.id]);
+  await monitorExistingArtist(resolvedAlbum.id);
 
   return {
     exists: false,

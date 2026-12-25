@@ -62,6 +62,35 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("tells Lidarr which albums to keep wanted when it adds an artist, so its post-add step can't unmark them", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ id: 41 })));
+
+    await new LidarrClient("http://lidarr:8686", "key").addArtist({
+      artistName: "Bon Jovi",
+      foreignArtistId: "artist-bj",
+      qualityProfileId: 1,
+      rootFolderPath: "/music",
+      monitorMode: "none",
+      albumsToMonitor: ["album-new-jersey"],
+      monitorNewItems: "none"
+    });
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.addOptions).toMatchObject({ monitor: "none", albumsToMonitor: ["album-new-jersey"] });
+    expect(body.monitorNewItems).toBe("none");
+  });
+
+  it("monitors artists through Lidarr's bulk editor without letting their future releases download on their own", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse([])));
+
+    await new LidarrClient("http://lidarr:8686", "key").setArtistsMonitored([25]);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("http://lidarr:8686/api/v1/artist/editor");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual({ artistIds: [25], monitored: true, monitorNewItems: "none" });
+  });
+
   it("keeps the existing album when lookup results do not match the requested foreign album id", async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
@@ -2695,6 +2724,56 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
       ]);
     });
 
+    it("reports Lidarr's artists, then its releases, without waiting for Deezer's picks", async () => {
+      let releaseDeezer: () => void = () => {};
+      const deezerHeld = new Promise<void>((resolve) => { releaseDeezer = resolve; });
+      fetchMock.mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("https://api.deezer.com/search/album")) {
+          return deezerHeld.then(() => jsonResponse({ data: [{ title: "The Dark Side of the Moon", artist: { name: "Pink Floyd" } }] }));
+        }
+        if (url.startsWith("https://api.deezer.com/")) return deezerHeld.then(() => jsonResponse({ data: [] }));
+        if (url.includes("/api/v1/artist/lookup?term=dark%20side%20of%20the%20moon")) {
+          return Promise.resolve(jsonResponse([{ artistName: "Dark Side of the Moon", foreignArtistId: "tribute-band" }]));
+        }
+        if (url.includes("/api/v1/album/lookup?term=dark%20side%20of%20the%20moon")) {
+          return Promise.resolve(jsonResponse([
+            { title: "Dark Side of the Moon", foreignAlbumId: "dt-dsotm", artistName: "Dream Theater", foreignArtistId: "dream-theater", albumType: "Album", images: [{ url: "/dt.jpg" }] }
+          ]));
+        }
+        if (url.includes("/api/v1/album/lookup?term=Pink%20Floyd%20The%20Dark%20Side%20of%20the%20Moon")) {
+          return Promise.resolve(jsonResponse([pinkFloydAlbum]));
+        }
+        if (url.includes("/api/v1/song/lookup")) return Promise.resolve(new Response("", { status: 404 }));
+        if (url.startsWith("http://lidarr/")) return Promise.resolve(jsonResponse([]));
+        return undefined;
+      });
+
+      const progress: Array<{ artists: string[]; albums: string[] }> = [];
+      const final = new LidarrClient("http://lidarr", "test-key").searchDiscover("dark side of the moon", undefined, (partial) => {
+        progress.push({
+          artists: partial.artists.map((artist) => artist.foreignArtistId ?? ""),
+          albums: partial.albums.map((album) => album.foreignAlbumId ?? "")
+        });
+        // Deezer is held until Lidarr's releases are on screen; if the search waited for Deezer this never resolves
+        if (progress.length === 2) releaseDeezer();
+      });
+
+      const results = await final;
+      expect(progress).toEqual([
+        { artists: ["tribute-band"], albums: [] },
+        { artists: ["tribute-band"], albums: ["dt-dsotm"] }
+      ]);
+      expect(results.albums.map((album) => album.foreignAlbumId)).toEqual(["pf-dsotm", "dt-dsotm"]);
+      // Building twice (Lidarr-only, then with Deezer) must not cost more Lidarr calls than building once
+      const lidarrCalls = () => fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith("http://lidarr/"));
+      const stagedCalls = lidarrCalls().sort();
+      LidarrClient.clearCache();
+      fetchMock.mockClear();
+      await new LidarrClient("http://lidarr", "test-key").searchDiscover("dark side of the moon");
+      expect(stagedCalls).toEqual(lidarrCalls().sort());
+    });
+
     it("puts popular artists first when Lidarr's lookup misses them", async () => {
       fetchMock.mockImplementation((input: RequestInfo | URL) => {
         const url = String(input);
@@ -2719,6 +2798,65 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
       const results = await new LidarrClient("http://lidarr", "test-key").searchDiscover("pink");
 
       expect(results.artists.map((artist) => artist.foreignArtistId)).toEqual(["pnk", "pink-netlabel"]);
+    });
+  });
+  describe("streamDiscover keeps results for a week and refreshes them in the background", () => {
+    let artistName = "Fleetwood Mac";
+    let lidarrDown = false;
+    beforeEach(() => {
+      artistName = "Fleetwood Mac";
+      lidarrDown = false;
+      fetchMock.mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/artist/lookup?term=fleetwood")) {
+          return Promise.resolve(lidarrDown ? new Response("down", { status: 503 }) : jsonResponse([{ artistName, foreignArtistId: "fm" }]));
+        }
+        if (url.startsWith("https://api.deezer.com/")) return Promise.resolve(jsonResponse({ data: [] }));
+        if (url.includes("/api/v1/song/lookup")) return Promise.resolve(new Response("", { status: 404 }));
+        if (url.startsWith("http://lidarr/")) return Promise.resolve(jsonResponse([]));
+        return undefined;
+      });
+    });
+
+    let sentJson: string[] = [];
+    const run = async () => {
+      const shown: string[][] = [];
+      sentJson = [];
+      await new LidarrClient("http://lidarr", "test-key").streamDiscover("fleetwood", undefined, (result) => {
+        shown.push(result.artists.map((artist) => artist.artistName));
+        sentJson.push(JSON.stringify(result));
+      });
+      return shown;
+    };
+
+    it("never sends the same result twice in a row, then shows the saved result straight away", async () => {
+      expect(await run()).toEqual([["Fleetwood Mac"]]);
+      expect(sentJson.filter((json, index) => json === sentJson[index - 1])).toEqual([]);
+      expect(await run()).toEqual([["Fleetwood Mac"]]);
+    });
+
+    it("swaps in the refreshed result when it changed, and saves it", async () => {
+      await run();
+      artistName = "Fleetwood Mac (renamed)";
+      expect(await run()).toEqual([["Fleetwood Mac"], ["Fleetwood Mac (renamed)"]]);
+      expect((await run())[0]).toEqual(["Fleetwood Mac (renamed)"]);
+    });
+
+    it("keeps showing the saved result when the refresh fails", async () => {
+      await run();
+      lidarrDown = true;
+      expect(await run()).toEqual([["Fleetwood Mac"]]);
+    });
+
+    it("still fails when nothing is saved and Lidarr is down", async () => {
+      lidarrDown = true;
+      await expect(run()).rejects.toThrow();
+    });
+
+    it("is not wiped when someone requests something", async () => {
+      await run();
+      await (new LidarrClient("http://lidarr", "test-key") as unknown as { invalidateCaches: () => Promise<void> }).invalidateCaches();
+      expect((await run())[0]).toEqual(["Fleetwood Mac"]);
     });
   });
 });

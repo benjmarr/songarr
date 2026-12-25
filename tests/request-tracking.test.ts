@@ -7,6 +7,9 @@ vi.mock("@/lib/notifications/notify", () => ({ notifyRequestEvent }));
 
 const client = {
   getAlbumById: vi.fn(),
+  setAlbumsMonitored: vi.fn(),
+  setArtistsMonitored: vi.fn(),
+  triggerAlbumSearch: vi.fn(),
   getAlbumsByArtistId: vi.fn(),
   isAlbumFullyAvailable: vi.fn()
 };
@@ -63,6 +66,77 @@ describe("trackAlbumRequests", () => {
     });
     expect(notifyRequestEvent).toHaveBeenCalledTimes(1);
     expect(notifyRequestEvent).toHaveBeenCalledWith({ userId: "u1", kind: "ready", artistName: "U2", albumTitle: "War" });
+  });
+
+  it("marks a requested album as wanted again when Lidarr has unmarked it, and searches for it", async () => {
+    req.findMany.mockResolvedValue([album()]);
+    client.getAlbumById.mockResolvedValue({ id: 99, monitored: false });
+    client.isAlbumFullyAvailable.mockReturnValue(false);
+    await run();
+    expect(client.setAlbumsMonitored).toHaveBeenCalledWith([99], true);
+    expect(client.triggerAlbumSearch).toHaveBeenCalledWith([99]);
+  });
+
+  describe("an open request whose artist Lidarr has unmonitored", () => {
+    const setup = (artistAlbums: Array<Record<string, unknown>>, requestedElsewhere: Array<{ lidarrAlbumId: number }>) => {
+      req.findMany.mockResolvedValueOnce([album()]).mockResolvedValueOnce(requestedElsewhere);
+      client.getAlbumById.mockResolvedValue({ id: 99, monitored: true, artistId: 25, artist: { monitored: false } });
+      client.getAlbumsByArtistId.mockResolvedValue(artistAlbums);
+      client.isAlbumFullyAvailable.mockImplementation((a: { statistics?: { trackFileCount?: number } }) => (a.statistics?.trackFileCount ?? 0) > 0);
+    };
+
+    it("monitors the artist so the album shows under Wanted", async () => {
+      setup([{ id: 99, monitored: true }, { id: 98, monitored: false }, { id: 96, monitored: true, statistics: { trackFileCount: 12 } }], []);
+      await run();
+      expect(client.setArtistsMonitored).toHaveBeenCalledWith([25]);
+      expect(client.setAlbumsMonitored).not.toHaveBeenCalled();
+    });
+
+    it("leaves the artist alone when it has other marked, missing albums nobody requested (they would start downloading)", async () => {
+      setup([{ id: 99, monitored: true }, { id: 97, monitored: true }], []);
+      await run();
+      expect(client.setArtistsMonitored).not.toHaveBeenCalled();
+    });
+
+    it("still monitors it when those other missing albums were requested through Songarr too", async () => {
+      setup([{ id: 99, monitored: true }, { id: 97, monitored: true }], [{ lidarrAlbumId: 97 }]);
+      await run();
+      expect(client.setArtistsMonitored).toHaveBeenCalledWith([25]);
+    });
+  });
+
+  it("still fails a request past its limit when the Lidarr repair call fails", async () => {
+    req.findMany.mockResolvedValue([album({ id: "r7", submittedAt: ago(73) })]);
+    client.getAlbumById.mockResolvedValue({ id: 99, monitored: false });
+    client.isAlbumFullyAvailable.mockReturnValue(false);
+    client.setAlbumsMonitored.mockRejectedValue(new Error("Lidarr API error (500)"));
+    await run();
+    expect(req.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: "FAILED", failureReason: "Not found after 3 days" }) })
+    );
+  });
+
+  it("re-marks an album every run but searches for it at most once a day", async () => {
+    req.findMany.mockResolvedValue([album({ id: "r8" })]);
+    client.getAlbumById.mockResolvedValue({ id: 99, monitored: false });
+    client.isAlbumFullyAvailable.mockReturnValue(false);
+    const { trackAlbumRequests } = await import("../lib/requests/tracking");
+    await trackAlbumRequests(client as never, range, now);
+    await trackAlbumRequests(client as never, range, new Date(now.getTime() + 5 * 60_000));
+    expect(client.setAlbumsMonitored).toHaveBeenCalledTimes(2);
+    expect(client.triggerAlbumSearch).toHaveBeenCalledTimes(1);
+    await trackAlbumRequests(client as never, range, new Date(now.getTime() + 25 * 3600_000));
+    expect(client.triggerAlbumSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves wanted albums and failed requests alone", async () => {
+    req.findMany.mockResolvedValue([album(), album({ id: "r2", lidarrAlbumId: 98, status: "FAILED", stuck: true })]);
+    client.getAlbumById.mockImplementation(async (id: number) => ({ id, monitored: id === 99 }));
+    client.isAlbumFullyAvailable.mockReturnValue(false);
+    await run();
+    expect(client.setAlbumsMonitored).not.toHaveBeenCalled();
+    expect(client.setArtistsMonitored).not.toHaveBeenCalled();
+    expect(client.triggerAlbumSearch).not.toHaveBeenCalled();
   });
 
   it("does not notify when another run won", async () => {

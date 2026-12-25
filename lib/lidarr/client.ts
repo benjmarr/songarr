@@ -1,4 +1,4 @@
-import { clearJsonCache, fromJsonCache, invalidateJsonCacheNamespace } from "@/lib/cache/json-cache";
+import { clearJsonCache, fromJsonCache, invalidateJsonCacheNamespace, readJsonCache, writeJsonCache } from "@/lib/cache/json-cache";
 import { getCoverFallbackImages } from "@/lib/metadata/covers";
 import {
   isExactTitleMatch,
@@ -81,6 +81,7 @@ type LidarrArtist = {
   overview?: string;
   images?: LidarrImage[];
   albumCount?: number;
+  monitored?: boolean;
 };
 
 type LidarrArtistAlbum = {
@@ -118,6 +119,7 @@ type LidarrAlbum = {
   artist?: {
     artistName?: string;
     foreignArtistId?: string;
+    monitored?: boolean;
   };
 };
 
@@ -140,7 +142,11 @@ type AddArtistInput = {
   metadataProfileId?: number;
   rootFolderPath: string;
   monitorMode: string;
+  // Foreign album IDs Lidarr keeps wanted when it finishes adding the artist; "monitorMode" covers all others
+  albumsToMonitor?: string[];
   monitored?: boolean;
+  // Lidarr's default is "all": every future release of the artist gets downloaded
+  monitorNewItems?: "all" | "none" | "new";
   searchForMissingAlbums?: boolean;
 };
 
@@ -951,7 +957,7 @@ const isReleaseAllowedByRules = (
 export class LidarrClient {
   private static readonly libraryCacheTtlMs = 30_000;
 
-  private static readonly searchCacheTtlMs = 20_000;
+  private static readonly searchResultTtlMs = 7 * 24 * 60 * 60_000;
 
   private static readonly publicCacheTtlMs = 10 * 60_000;
 
@@ -984,6 +990,19 @@ export class LidarrClient {
 
   private async fromCache<T>(scope: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
     return LidarrClient.fromCache(this.getCacheNamespace(), scope, ttlMs, loader);
+  }
+
+  // One search builds its results twice (Lidarr-only, then with Deezer's picks); remember per-artist
+  // lookups for the life of this client (one request) so the second pass doesn't ask Lidarr again
+  private readonly searchMemo = new Map<string, Promise<unknown>>();
+
+  private memo<T>(key: string, load: () => Promise<T>): Promise<T> {
+    let pending = this.searchMemo.get(key) as Promise<T> | undefined;
+    if (!pending) {
+      pending = load();
+      this.searchMemo.set(key, pending);
+    }
+    return pending;
   }
 
   private async invalidateCaches(): Promise<void> {
@@ -1710,7 +1729,9 @@ export class LidarrClient {
           return this.withTransformedImages(artist);
         }
 
-        const hydrated = await this.getArtistByForeignId(artist.foreignArtistId, artist.artistName);
+        const hydrated = await this.memo(`artist:${artist.foreignArtistId}:${artist.artistName}`, () =>
+          this.getArtistByForeignId(artist.foreignArtistId!, artist.artistName)
+        );
         if (!hydrated) {
           return this.withTransformedImages(artist);
         }
@@ -1737,7 +1758,7 @@ export class LidarrClient {
     }
 
     const artistAlbumGroups = await Promise.all(
-      artists.slice(0, 3).map(async (artist) => {
+      artists.slice(0, 3).map((artist) => this.memo(`expand:${artist.foreignArtistId ?? artist.artistName}`, async () => {
         const artistName = artist.artistName?.trim();
         if (!artistName) {
           return [];
@@ -1789,7 +1810,7 @@ export class LidarrClient {
           : [];
 
         return this.mergeAlbumCollections(lookupAlbums, libraryMatches, publicAlbums);
-      })
+      }))
     );
 
     return this.mergeAlbumCollections(...artistAlbumGroups);
@@ -1929,83 +1950,139 @@ export class LidarrClient {
     return resolved.filter((album): album is LidarrAlbumSearchResult => album !== null);
   }
 
-  async searchDiscover(term: string, metadataProfileId?: number | null): Promise<LidarrDiscoverSearchResult> {
-    return this.fromCache(
-      `discover:${normalizeText(term) ?? term}:${metadataProfileId ?? "default"}`,
-      LidarrClient.searchCacheTtlMs,
-      async () => {
-        const encoded = encodeURIComponent(term);
-        const rules = await this.getReleaseFilterRules(metadataProfileId);
+  // Shows a saved result straight away and refreshes it in the background, sending the fresh one only if it
+  // changed. Saved results live outside the Lidarr cache namespace, so adding a request doesn't wipe them;
+  // "requested" and "have it" are worked out per search by the caller, so a week-old result can't show them stale.
+  async streamDiscover(
+    term: string,
+    metadataProfileId: number | null | undefined,
+    emit: (result: LidarrDiscoverSearchResult) => unknown
+  ): Promise<void> {
+    const namespace = `lidarr-search:${this.baseUrl.replace(/\/$/, "")}`;
+    const scope = `discover:${normalizeText(term) ?? term}:${metadataProfileId ?? "default"}`;
+    let lastSent = "";
+    const send = async (result: LidarrDiscoverSearchResult) => {
+      const json = JSON.stringify(result);
+      if (json === lastSent) return;
+      lastSent = json;
+      await emit(result);
+    };
 
-        const [lookupArtists, albumsRaw, songsRaw, libraryAlbumsRaw, popularReleases, popularArtistNames] = await Promise.all([
-          this.searchArtists(term),
-          this.tryRequest<unknown[]>(`/api/v1/album/lookup?term=${encoded}`),
-          this.tryRequest<unknown[]>(`/api/v1/song/lookup?term=${encoded}`),
-          this.getAllAlbums(),
-          searchPopularReleases(term),
-          searchPopularArtists(term)
-        ]);
-        // Popular artists first: Lidarr's lookup misses "P!nk" for "pink" and lists obscure exact-name bands
-        const artists = this.mergeArtistResults(await this.resolvePopularArtists(popularArtistNames), lookupArtists);
-        const popularAlbums = (await this.resolvePopularReleases(popularReleases))
-          .filter((album) => isReleaseAllowedByRules(album, rules));
+    const saved = await readJsonCache<LidarrDiscoverSearchResult>(namespace, scope);
+    if (saved) await send(saved);
 
-        const lookupAlbums = (albumsRaw ?? [])
-          .map(normalizeAlbum)
-          .filter((item): item is LidarrAlbumSearchResult => Boolean(item));
-        const libraryAlbums = (libraryAlbumsRaw ?? [])
-          .map(normalizeAlbum)
-          .filter((item): item is LidarrAlbumSearchResult => Boolean(item));
-        const songMatchedAlbums = (songsRaw ?? [])
-          .map(normalizeSong)
-          .filter((item): item is LidarrSongSearchResult => Boolean(item))
-          .filter((song) => matchesSongSearchTerm(song, term))
-          .map(songToAlbumSearchResult)
-          .filter((item): item is LidarrAlbumSearchResult => Boolean(item));
-        const artistExpandedAlbums = await this.expandAlbumsFromArtists(artists, libraryAlbums, rules, metadataProfileId);
-        const enrichedArtists = await this.enrichDiscoverArtists(artists);
-        const strongArtistMatches = artists.filter((artist) => {
-          const normalizedArtist = normalizeText(artist.artistName);
-          const normalizedTerm = normalizeText(term);
-          if (!normalizedArtist || !normalizedTerm) {
-            return false;
-          }
+    let fresh: LidarrDiscoverSearchResult;
+    try {
+      fresh = await this.searchDiscover(term, metadataProfileId, saved ? undefined : send);
+    } catch (error) {
+      if (saved) return; // Lidarr is down: the saved result is the best we have
+      throw error;
+    }
 
-          return normalizedArtist === normalizedTerm || normalizedArtist.startsWith(normalizedTerm);
-        });
-        // An artist named like the search scopes results to that artist, but an album titled exactly
-        // like the search still counts (a tribute band called "Dark Side of the Moon" must not hide it)
-        const keepForArtistSearch = (album: LidarrAlbumSearchResult) =>
-          isExactTitleMatch(album.title, term) ||
-          strongArtistMatches.some((artist) =>
-            matchesArtistIdentity(album, artist.foreignArtistId ?? "", artist.artistName)
-          );
-        const artistScopedAlbums = (strongArtistMatches.length > 0
-          ? lookupAlbums.filter(keepForArtistSearch)
-          : rankAlbumSearchResults(lookupAlbums, term)
-        ).filter((album) => isReleaseAllowedByRules(album, rules));
-        const libraryAlbumsMatchingTerm = libraryAlbums
-          .filter((album) => matchesAlbumSearchTerm(album, term))
-          .filter((album) => strongArtistMatches.length === 0 || keepForArtistSearch(album))
-          .filter((album) => isReleaseAllowedByRules(album, rules));
-        const releases = await this.hydrateDiscoverAlbumResults(
-          this.mergeAlbumCollections(
-            popularAlbums,
-            artistScopedAlbums,
-            artistExpandedAlbums,
-            songMatchedAlbums,
-            libraryAlbumsMatchingTerm
-          )
-        );
-        const { albums, singles } = this.splitAlbumResultsByGroup(releases);
+    await writeJsonCache(namespace, scope, fresh, LidarrClient.searchResultTtlMs);
+    await send(fresh);
+  }
 
+  // Reports what it has as it goes: Lidarr's artists (fast), then Lidarr's releases, and finally the
+  // result with Deezer's popular picks merged in. Deezer runs from the start but never holds the earlier stages.
+  async searchDiscover(
+    term: string,
+    metadataProfileId?: number | null,
+    onProgress?: (partial: LidarrDiscoverSearchResult) => unknown
+  ): Promise<LidarrDiscoverSearchResult> {
+    const encoded = encodeURIComponent(term);
+    const rulesPromise = this.getReleaseFilterRules(metadataProfileId);
+    rulesPromise.catch(() => undefined); // awaited below; this only stops an early artist-lookup failure leaving it unhandled
+    const lookupArtistsPromise = this.searchArtists(term);
+    const albumsRawPromise = this.tryRequest<unknown[]>(`/api/v1/album/lookup?term=${encoded}`);
+    const songsRawPromise = this.tryRequest<unknown[]>(`/api/v1/song/lookup?term=${encoded}`);
+    const libraryAlbumsPromise = this.getAllAlbums();
+    const popularPromise = Promise.all([searchPopularReleases(term), searchPopularArtists(term)])
+      .then(async ([popularReleases, popularArtistNames]) => {
+        const rules = await rulesPromise;
         return {
-          artists: enrichedArtists,
-          albums,
-          singles
+          artists: await this.resolvePopularArtists(popularArtistNames),
+          albums: (await this.resolvePopularReleases(popularReleases)).filter((album) => isReleaseAllowedByRules(album, rules))
         };
-      }
-    );
+      })
+      .catch(() => ({ artists: [] as LidarrArtistSearchResult[], albums: [] as LidarrAlbumSearchResult[] }));
+
+    const lookupArtists = await lookupArtistsPromise;
+    await onProgress?.({ artists: lookupArtists, albums: [], singles: [] });
+
+    const [rules, albumsRaw, songsRaw, libraryAlbumsRaw] = await Promise.all([
+      rulesPromise,
+      albumsRawPromise,
+      songsRawPromise,
+      libraryAlbumsPromise
+    ]);
+    const lookupAlbums = (albumsRaw ?? [])
+      .map(normalizeAlbum)
+      .filter((item): item is LidarrAlbumSearchResult => Boolean(item));
+    const libraryAlbums = (libraryAlbumsRaw ?? [])
+      .map(normalizeAlbum)
+      .filter((item): item is LidarrAlbumSearchResult => Boolean(item));
+    const songMatchedAlbums = (songsRaw ?? [])
+      .map(normalizeSong)
+      .filter((item): item is LidarrSongSearchResult => Boolean(item))
+      .filter((song) => matchesSongSearchTerm(song, term))
+      .map(songToAlbumSearchResult)
+      .filter((item): item is LidarrAlbumSearchResult => Boolean(item));
+
+    const build = async (
+      artists: LidarrArtistSearchResult[],
+      popularAlbums: LidarrAlbumSearchResult[]
+    ): Promise<LidarrDiscoverSearchResult> => {
+      const artistExpandedAlbums = await this.expandAlbumsFromArtists(artists, libraryAlbums, rules, metadataProfileId);
+      const enrichedArtists = await this.enrichDiscoverArtists(artists);
+      const strongArtistMatches = artists.filter((artist) => {
+        const normalizedArtist = normalizeText(artist.artistName);
+        const normalizedTerm = normalizeText(term);
+        if (!normalizedArtist || !normalizedTerm) {
+          return false;
+        }
+
+        return normalizedArtist === normalizedTerm || normalizedArtist.startsWith(normalizedTerm);
+      });
+      // An artist named like the search scopes results to that artist, but an album titled exactly
+      // like the search still counts (a tribute band called "Dark Side of the Moon" must not hide it)
+      const keepForArtistSearch = (album: LidarrAlbumSearchResult) =>
+        isExactTitleMatch(album.title, term) ||
+        strongArtistMatches.some((artist) =>
+          matchesArtistIdentity(album, artist.foreignArtistId ?? "", artist.artistName)
+        );
+      const artistScopedAlbums = (strongArtistMatches.length > 0
+        ? lookupAlbums.filter(keepForArtistSearch)
+        : rankAlbumSearchResults(lookupAlbums, term)
+      ).filter((album) => isReleaseAllowedByRules(album, rules));
+      const libraryAlbumsMatchingTerm = libraryAlbums
+        .filter((album) => matchesAlbumSearchTerm(album, term))
+        .filter((album) => strongArtistMatches.length === 0 || keepForArtistSearch(album))
+        .filter((album) => isReleaseAllowedByRules(album, rules));
+      const releases = await this.hydrateDiscoverAlbumResults(
+        this.mergeAlbumCollections(
+          popularAlbums,
+          artistScopedAlbums,
+          artistExpandedAlbums,
+          songMatchedAlbums,
+          libraryAlbumsMatchingTerm
+        )
+      );
+      const { albums, singles } = this.splitAlbumResultsByGroup(releases);
+
+      return {
+        artists: enrichedArtists,
+        albums,
+        singles
+      };
+    };
+
+    // Popular artists first: Lidarr's lookup misses "P!nk" for "pink" and lists obscure exact-name bands
+    const lidarrOnly = onProgress ? await build(lookupArtists, []) : null;
+    if (lidarrOnly) await onProgress?.(lidarrOnly);
+    const popular = await popularPromise;
+    if (lidarrOnly && popular.artists.length === 0 && popular.albums.length === 0) return lidarrOnly;
+    return build(this.mergeArtistResults(popular.artists, lookupArtists), popular.albums);
   }
 
   private async getAllArtists(): Promise<LidarrArtist[]> {
@@ -2505,8 +2582,10 @@ export class LidarrClient {
         metadataProfileId: input.metadataProfileId,
         rootFolderPath: input.rootFolderPath,
         monitored: input.monitored ?? true,
+        monitorNewItems: input.monitorNewItems,
         addOptions: {
           monitor: input.monitorMode,
+          albumsToMonitor: input.albumsToMonitor ?? [],
           searchForMissingAlbums: input.searchForMissingAlbums ?? true
         }
       })
@@ -2622,6 +2701,22 @@ export class LidarrClient {
         albumIds: uniqueAlbumIds
       })
     });
+  }
+
+  // Lidarr hides albums of unmonitored artists from Wanted and won't grab them from new indexer releases.
+  // Future releases stay unwanted, so monitoring an artist never starts downloads on its own.
+  async setArtistsMonitored(artistIds: number[]): Promise<void> {
+    const uniqueArtistIds = [...new Set(artistIds.filter((artistId) => Number.isFinite(artistId) && artistId > 0))];
+    if (uniqueArtistIds.length === 0) {
+      return;
+    }
+
+    await this.request<unknown>("/api/v1/artist/editor", {
+      method: "PUT",
+      body: JSON.stringify({ artistIds: uniqueArtistIds, monitored: true, monitorNewItems: "none" })
+    });
+
+    await this.invalidateCaches();
   }
 
   async setAlbumsMonitored(albumIds: number[], monitored: boolean = true): Promise<void> {
