@@ -297,6 +297,9 @@ const submitAlbumToLidarr = async (input: {
     qualityProfileId: positiveNumber(existingArtist?.qualityProfileId) ?? config.lidarrQualityProfileId,
     metadataProfileId: positiveNumber(existingArtist?.metadataProfileId) ?? config.lidarrMetadataProfileId
   });
+  if (existingArtist?.monitored === false) {
+    await client.setArtistsMonitored([existingArtist.id]);
+  }
   const qualityProfileId = defaults.qualityProfileId;
   const metadataProfileId = defaults.metadataProfileId;
   const rootFolderPath = defaults.rootFolderPath;
@@ -332,7 +335,9 @@ const submitAlbumToLidarr = async (input: {
       // Lidarr applies monitorMode to every album once the artist finishes loading, which
       // unmarked the requested album a few seconds after we marked it; listing it here keeps it wanted
       albumsToMonitor: input.foreignAlbumId ? [input.foreignAlbumId] : [],
-      monitored: false,
+      // Lidarr's Wanted list and automatic grabbing skip albums whose artist isn't monitored
+      monitored: true,
+      monitorNewItems: "none",
       searchForMissingAlbums: false
     });
   }

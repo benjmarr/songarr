@@ -23,6 +23,7 @@ const clientInstance = {
   isAlbumFullyAvailable: vi.fn(),
   isAvailable: vi.fn(),
   setAlbumsMonitored: vi.fn(),
+  setArtistsMonitored: vi.fn(),
   triggerAlbumSearch: vi.fn(),
   addAlbum: vi.fn()
 };
@@ -133,7 +134,9 @@ describe("request service", () => {
         foreignArtistId: "artist-u2",
         monitorMode: "none",
         albumsToMonitor: ["album-war"],
-        monitored: false,
+        // Lidarr's Wanted list and automatic grabbing skip albums whose artist isn't monitored
+        monitored: true,
+        monitorNewItems: "none",
         searchForMissingAlbums: false
       })
     );
@@ -171,7 +174,8 @@ describe("request service", () => {
     clientInstance.getExistingArtistByForeignId.mockResolvedValue({
       id: 41,
       artistName: "U2",
-      foreignArtistId: "artist-u2"
+      foreignArtistId: "artist-u2",
+      monitored: false
     });
 
     clientInstance.getEffectiveAddDefaults.mockResolvedValue({
@@ -201,6 +205,8 @@ describe("request service", () => {
 
     // We shouldn't add an artist because getExistingAlbumByForeignId succeeds and returns early
     expect(clientInstance.addArtist).not.toHaveBeenCalled();
+    // The artist was in Lidarr but not monitored, which hides the album from Wanted
+    expect(clientInstance.setArtistsMonitored).toHaveBeenCalledWith([41]);
     expect(clientInstance.setAlbumsMonitored).toHaveBeenCalledWith([99], true);
     expect(clientInstance.triggerAlbumSearch).toHaveBeenCalledWith([99]);
     expect(result.request).toMatchObject({

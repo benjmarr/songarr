@@ -48,6 +48,10 @@ export const trackAlbumRequests = async (client: LidarrClient, range: TimeLimitR
         await client.setAlbumsMonitored([lidarrAlbum.id], true);
         await client.triggerAlbumSearch([lidarrAlbum.id]);
       }
+      // Artists Songarr added before this fix are unmonitored, which keeps their albums out of Wanted
+      if (r.status === RequestStatus.SUBMITTED && lidarrAlbum.artist?.monitored === false && lidarrAlbum.artistId) {
+        await client.setArtistsMonitored([lidarrAlbum.artistId]);
+      }
 
       const reason = r.status === RequestStatus.SUBMITTED ? pastLimit(r, range, now) : null;
       if (!reason) continue;

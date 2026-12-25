@@ -81,6 +81,7 @@ type LidarrArtist = {
   overview?: string;
   images?: LidarrImage[];
   albumCount?: number;
+  monitored?: boolean;
 };
 
 type LidarrArtistAlbum = {
@@ -118,6 +119,7 @@ type LidarrAlbum = {
   artist?: {
     artistName?: string;
     foreignArtistId?: string;
+    monitored?: boolean;
   };
 };
 
@@ -143,6 +145,8 @@ type AddArtistInput = {
   // Foreign album IDs Lidarr keeps wanted when it finishes adding the artist; "monitorMode" covers all others
   albumsToMonitor?: string[];
   monitored?: boolean;
+  // Lidarr's default is "all": every future release of the artist gets downloaded
+  monitorNewItems?: "all" | "none" | "new";
   searchForMissingAlbums?: boolean;
 };
 
@@ -2578,6 +2582,7 @@ export class LidarrClient {
         metadataProfileId: input.metadataProfileId,
         rootFolderPath: input.rootFolderPath,
         monitored: input.monitored ?? true,
+        monitorNewItems: input.monitorNewItems,
         addOptions: {
           monitor: input.monitorMode,
           albumsToMonitor: input.albumsToMonitor ?? [],
@@ -2696,6 +2701,22 @@ export class LidarrClient {
         albumIds: uniqueAlbumIds
       })
     });
+  }
+
+  // Lidarr hides albums of unmonitored artists from Wanted and won't grab them from new indexer releases.
+  // Future releases stay unwanted, so monitoring an artist never starts downloads on its own.
+  async setArtistsMonitored(artistIds: number[]): Promise<void> {
+    const uniqueArtistIds = [...new Set(artistIds.filter((artistId) => Number.isFinite(artistId) && artistId > 0))];
+    if (uniqueArtistIds.length === 0) {
+      return;
+    }
+
+    await this.request<unknown>("/api/v1/artist/editor", {
+      method: "PUT",
+      body: JSON.stringify({ artistIds: uniqueArtistIds, monitored: true, monitorNewItems: "none" })
+    });
+
+    await this.invalidateCaches();
   }
 
   async setAlbumsMonitored(albumIds: number[], monitored: boolean = true): Promise<void> {

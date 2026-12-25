@@ -71,11 +71,24 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
       qualityProfileId: 1,
       rootFolderPath: "/music",
       monitorMode: "none",
-      albumsToMonitor: ["album-new-jersey"]
+      albumsToMonitor: ["album-new-jersey"],
+      monitorNewItems: "none"
     });
 
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body.addOptions).toMatchObject({ monitor: "none", albumsToMonitor: ["album-new-jersey"] });
+    expect(body.monitorNewItems).toBe("none");
+  });
+
+  it("monitors artists through Lidarr's bulk editor without letting their future releases download on their own", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse([])));
+
+    await new LidarrClient("http://lidarr:8686", "key").setArtistsMonitored([25]);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("http://lidarr:8686/api/v1/artist/editor");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual({ artistIds: [25], monitored: true, monitorNewItems: "none" });
   });
 
   it("keeps the existing album when lookup results do not match the requested foreign album id", async () => {
