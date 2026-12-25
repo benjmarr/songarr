@@ -18,6 +18,7 @@ import {
   sortReleases
 } from "@/lib/discover/release-browser";
 import { pickPreferredImageUrl, type ImageAsset } from "@/lib/image-selection";
+import { markRequested } from "@/lib/discover/mark-requested";
 import { useProgressiveCount } from "@/lib/use-progressive-count";
 
 type Artist = {
@@ -862,6 +863,13 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
         toast.error(payload.error ?? "Request failed", "Requests");
         return;
       }
+
+      const requested = { title: input.albumTitle, foreignAlbumId: input.foreignAlbumId };
+      setResults((prev) => ({
+        ...prev,
+        albums: markRequested(prev.albums, requested),
+        singles: markRequested(prev.singles, requested)
+      }));
 
       if (payload.duplicate) {
         toast.info("This album has already been requested.", "Requests");

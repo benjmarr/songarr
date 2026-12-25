@@ -17,6 +17,7 @@ import {
 } from "@/lib/discover/release-browser";
 import { pickPreferredImageUrl, type ImageAsset } from "@/lib/image-selection";
 import { getSafeReturnPath } from "@/lib/navigation/return-path";
+import { markRequested } from "@/lib/discover/mark-requested";
 import { useProgressiveCount } from "@/lib/use-progressive-count";
 
 type ArtistDetails = {
@@ -288,6 +289,14 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
       setSubmitting(null);
       return;
     }
+
+    setData((prev) =>
+      prev && {
+        ...prev,
+        albums: markRequested(prev.albums, album),
+        singles: markRequested(prev.singles, album)
+      }
+    );
 
     if (payload.duplicate) {
       toast.info("This album has already been requested.", "Requests");
@@ -595,7 +604,7 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
                               {submitting === `album:${key}` ? (
                                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                               ) : (
-                                <IconDownload className="h-4 w-4" />
+                                album.isTracked ? <IconCheck className="h-4 w-4" /> : <IconDownload className="h-4 w-4" />
                               )}
                               <span className="sr-only">Quick download album</span>
                             </button>
@@ -725,7 +734,7 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
                               {submitting === `single:${key}` ? (
                                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                               ) : (
-                                <IconDownload className="h-4 w-4" />
+                                single.isTracked ? <IconCheck className="h-4 w-4" /> : <IconDownload className="h-4 w-4" />
                               )}
                               <span className="sr-only">Quick download single</span>
                             </button>
