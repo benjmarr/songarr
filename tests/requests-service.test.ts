@@ -31,9 +31,11 @@ const LidarrClient = vi.fn(function LidarrClientMock() {
   return clientInstance;
 });
 
+const executeRaw = vi.fn();
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
-    request: prismaRequest
+    request: prismaRequest,
+    $transaction: async (fn: (tx: unknown) => unknown) => fn({ request: prismaRequest, $executeRaw: executeRaw })
   }
 }));
 
@@ -362,6 +364,23 @@ describe("request service", () => {
 
     expect(request).toMatchObject({ status: RequestStatus.FAILED });
     expect(notifyRequestEvent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["album", async (svc: typeof import("../lib/requests/service")) =>
+      svc.createAlbumRequest({ requestedById: "user-1", artistName: "U2", albumTitle: "Boy", foreignAlbumId: "a1" })],
+    ["artist", async (svc: typeof import("../lib/requests/service")) =>
+      svc.createArtistRequest({ requestedById: "user-1", artistName: "U2", foreignArtistId: "x" })]
+  ])("takes a per-release lock before the %s duplicate check, so two identical requests can't both get in", async (_kind, create) => {
+    prismaRequest.findFirst.mockResolvedValue(null);
+    prismaRequest.create.mockResolvedValue({ id: "r", status: RequestStatus.PENDING });
+    getRuntimeConfig.mockResolvedValue({ requestAutoApprove: false });
+
+    await create(await import("../lib/requests/service"));
+
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prismaRequest.findFirst.mock.invocationCallOrder[0]);
+    expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prismaRequest.create.mock.invocationCallOrder[0]);
   });
 
   it("treats a stuck FAILED request as a duplicate", async () => {
