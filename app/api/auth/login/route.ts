@@ -4,7 +4,7 @@ import { z } from "zod";
 import { isAppInitialized } from "@/lib/app-state";
 import { enforceLoginRateLimit } from "@/lib/auth/login-rate-limit";
 import { createSession, attachSessionCookie } from "@/lib/auth/session";
-import { verifyPassword } from "@/lib/auth/password";
+import { getDummyPasswordHash, verifyPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/db/prisma";
 import { jsonError } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
@@ -125,12 +125,12 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    if (!user?.passwordHash) {
-      return jsonError("Invalid username or password", 401);
-    }
+    // Always run a real scrypt verify, even when the username doesn't exist or has no local
+    // password, so the response time doesn't reveal whether the username is valid.
+    const passwordHash = user?.passwordHash ?? (await getDummyPasswordHash());
+    const valid = await verifyPassword(body.password, passwordHash);
 
-    const valid = await verifyPassword(body.password, user.passwordHash);
-    if (!valid) {
+    if (!user?.passwordHash || !valid) {
       return jsonError("Invalid username or password", 401);
     }
 
