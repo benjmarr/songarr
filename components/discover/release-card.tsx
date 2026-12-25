@@ -1,7 +1,7 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { CoverImage } from "@/components/ui/cover-image";
-import { IconDownload } from "@/components/ui/icons";
+import { IconCheck, IconDownload } from "@/components/ui/icons";
 import type { ImageAsset } from "@/lib/image-selection";
 
 export type Album = {
@@ -120,7 +120,7 @@ export function ReleaseCard({ release, kind, href, image, submitting, onRequest,
               aria-label={requestLabel}
               title={requestTitle}
             >
-              {submitting ? <Spinner /> : <IconDownload className="h-4 w-4" />}
+              {submitting ? <Spinner /> : release.isTracked ? <IconCheck className="h-4 w-4" /> : <IconDownload className="h-4 w-4" />}
               <span className="sr-only">Quick download {kind}</span>
             </button>
           ) : null}

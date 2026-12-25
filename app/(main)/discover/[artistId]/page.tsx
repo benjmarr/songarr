@@ -604,7 +604,7 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
                               {submitting === `album:${key}` ? (
                                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                               ) : (
-                                <IconDownload className="h-4 w-4" />
+                                album.isTracked ? <IconCheck className="h-4 w-4" /> : <IconDownload className="h-4 w-4" />
                               )}
                               <span className="sr-only">Quick download album</span>
                             </button>
@@ -734,7 +734,7 @@ function ArtistDetailContent({ artistId }: ArtistDetailContentProps) {
                               {submitting === `single:${key}` ? (
                                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                               ) : (
-                                <IconDownload className="h-4 w-4" />
+                                single.isTracked ? <IconCheck className="h-4 w-4" /> : <IconDownload className="h-4 w-4" />
                               )}
                               <span className="sr-only">Quick download single</span>
                             </button>

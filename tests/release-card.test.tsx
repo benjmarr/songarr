@@ -16,6 +16,7 @@ vi.mock("@/components/ui/cover-image", () => ({
 }));
 
 const { ReleaseCard } = await import("@/components/discover/release-card");
+const { IconCheck, IconDownload } = await import("@/components/ui/icons");
 
 afterEach(() => cleanup());
 
@@ -46,6 +47,17 @@ describe("ReleaseCard", () => {
     renderCard({ ...hotPink, isTracked: true });
 
     requestButtons("Hot Pink").forEach((button) => expect((button as HTMLButtonElement).disabled).toBe(true));
+  });
+
+  it("swaps the desktop cover's download arrow for a check once requested", () => {
+    const check = render(<IconCheck className="h-4 w-4" />).container.innerHTML;
+    const download = render(<IconDownload className="h-4 w-4" />).container.innerHTML;
+    cleanup();
+    renderCard({ ...hotPink, isTracked: true });
+
+    const desktopButton = requestButtons("Hot Pink").find((button) => button.className.includes("quick-icon"))!;
+    expect(desktopButton.innerHTML).toContain(check);
+    expect(desktopButton.innerHTML).not.toContain(download);
   });
 
   it("shows Have it instead of Request when the files are there", () => {
