@@ -23,11 +23,14 @@ type Props = {
   subtitle: string;
   status: RequestStatus;
   failureReason?: string | null;
+  onRetry?: () => void;
+  retrying?: boolean;
+  jellyfinUrl?: string | null;
 };
 
 // Phone list row for a request; requests store no cover art, so a music-note tile stands in.
 // On the narrowest phones a long status pill wraps under the title rather than squeezing it.
-export function PhoneRequestRow({ title, subtitle, status, failureReason }: Props) {
+export function PhoneRequestRow({ title, subtitle, status, failureReason, onRetry, retrying = false, jellyfinUrl }: Props) {
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--edge)] bg-panel-2 text-muted">
@@ -38,6 +41,16 @@ export function PhoneRequestRow({ title, subtitle, status, failureReason }: Prop
         <p className="truncate text-xs text-muted">{subtitle}</p>
         {failureReason && getRequestStatusGroup(status) === "failed" ? (
           <p className="line-clamp-2 text-xs text-danger">{failureReason}</p>
+        ) : null}
+        {onRetry && status === "FAILED" ? (
+          <button type="button" onClick={onRetry} disabled={retrying} className="btn-ghost mt-1.5 min-h-9 w-fit">
+            {retrying ? "Trying again..." : "Try again"}
+          </button>
+        ) : null}
+        {jellyfinUrl && getRequestStatusGroup(status) === "ready" ? (
+          <a href={jellyfinUrl} target="_blank" rel="noopener noreferrer" className="btn-ghost mt-1.5 min-h-9 w-fit">
+            Open in Jellyfin
+          </a>
         ) : null}
       </div>
       <span className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${PILL_CLASS[getRequestStatusGroup(status)]}`}>

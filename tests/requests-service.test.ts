@@ -25,6 +25,7 @@ const clientInstance = {
   setAlbumsMonitored: vi.fn(),
   setArtistsMonitored: vi.fn(),
   triggerAlbumSearch: vi.fn(),
+  triggerArtistSearch: vi.fn(),
   addAlbum: vi.fn()
 };
 
@@ -306,6 +307,76 @@ describe("request service", () => {
 
     expect(prismaRequest.updateMany).not.toHaveBeenCalled();
     expect(result).toEqual([]);
+  });
+
+  describe("retryFailedRequest", () => {
+    const lidarrReady = () => {
+      prismaRequest.updateMany.mockResolvedValue({ count: 1 });
+      prismaRequest.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => data);
+      getRuntimeConfig.mockResolvedValue({ lidarrUrl: "http://lidarr", lidarrApiKey: "k" });
+      clientInstance.getEffectiveAddDefaults.mockResolvedValue({ rootFolderPath: "/music", qualityProfileId: 7, metadataProfileId: 3 });
+      clientInstance.getExistingArtistByForeignId.mockResolvedValue({ id: 41, artistName: "U2", foreignArtistId: "artist-u2", monitored: true });
+    };
+
+    it("marks a timed-out album wanted again, searches, and restarts its time limit", async () => {
+      lidarrReady();
+      prismaRequest.findUnique.mockResolvedValue({
+        id: "req-9", status: RequestStatus.FAILED, stuck: true, requestType: RequestType.ALBUM,
+        artistName: "U2", albumTitle: "War", foreignArtistId: "artist-u2", foreignAlbumId: "album-war", requestedById: "user-1"
+      });
+      // Lidarr still has it marked from the first attempt; a plain approve would call that "already exists"
+      clientInstance.getExistingAlbumByForeignId.mockResolvedValue({ id: 99, title: "War", foreignAlbumId: "album-war", monitored: true });
+
+      const { retryFailedRequest } = await import("../lib/requests/service");
+      const result = await retryFailedRequest("req-9");
+
+      expect(prismaRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: "req-9", status: RequestStatus.FAILED },
+        data: { status: RequestStatus.APPROVED, stuck: false, failureReason: null }
+      });
+      expect(clientInstance.setAlbumsMonitored).toHaveBeenCalledWith([99], true);
+      expect(clientInstance.triggerAlbumSearch).toHaveBeenCalledWith([99]);
+      expect(result).toMatchObject({ status: RequestStatus.SUBMITTED, submittedAt: expect.any(Date), lidarrAlbumId: 99 });
+    });
+
+    it("asks Lidarr to search an artist it already has when retrying an artist request", async () => {
+      lidarrReady();
+      prismaRequest.findUnique.mockResolvedValue({
+        id: "req-10", status: RequestStatus.FAILED, stuck: true, requestType: RequestType.ARTIST,
+        artistName: "U2", foreignArtistId: "artist-u2", requestedById: "user-1"
+      });
+
+      const { retryFailedRequest } = await import("../lib/requests/service");
+      const result = await retryFailedRequest("req-10");
+
+      expect(clientInstance.triggerArtistSearch).toHaveBeenCalledWith(41);
+      expect(result).toMatchObject({ status: RequestStatus.SUBMITTED, submittedAt: expect.any(Date) });
+    });
+
+    it("does nothing for a request that is not failed, or that someone else is already retrying", async () => {
+      prismaRequest.findUnique.mockResolvedValue({ id: "req-11", status: RequestStatus.FAILED, requestType: RequestType.ALBUM, artistName: "U2" });
+      prismaRequest.updateMany.mockResolvedValue({ count: 0 });
+
+      const { retryFailedRequest } = await import("../lib/requests/service");
+      await retryFailedRequest("req-11");
+
+      expect(LidarrClient).not.toHaveBeenCalled();
+    });
+
+    it("reports a failed retry on screen without sending another failure notification", async () => {
+      prismaRequest.findUnique.mockResolvedValue({
+        id: "req-12", status: RequestStatus.FAILED, requestType: RequestType.ARTIST, artistName: "U2", requestedById: "user-1"
+      });
+      prismaRequest.updateMany.mockResolvedValue({ count: 1 });
+      prismaRequest.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => data);
+      getRuntimeConfig.mockResolvedValue({ lidarrUrl: "", lidarrApiKey: "" });
+
+      const { retryFailedRequest } = await import("../lib/requests/service");
+      const result = await retryFailedRequest("req-12");
+
+      expect(result).toMatchObject({ status: RequestStatus.FAILED, failureReason: "Lidarr is not configured" });
+      expect(notifyRequestEvent).not.toHaveBeenCalled();
+    });
   });
 
   it("does not send a request to Lidarr when another approver claimed it first", async () => {

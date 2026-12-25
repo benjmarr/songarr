@@ -954,6 +954,9 @@ const isReleaseAllowedByRules = (
   return releaseStatuses.some((releaseStatus) => rules.allowedReleaseStatuses.has(releaseStatus));
 };
 
+// Search results built without Lidarr's artist lookup (it failed): shown, never saved
+const partialSearchResults = new WeakSet<LidarrDiscoverSearchResult>();
+
 export class LidarrClient {
   private static readonly libraryCacheTtlMs = 30_000;
 
@@ -1978,6 +1981,11 @@ export class LidarrClient {
       if (saved) return; // Lidarr is down: the saved result is the best we have
       throw error;
     }
+    // A result missing Lidarr's artists is better than an error, but not better than a full saved one, nor worth a week
+    if (partialSearchResults.has(fresh)) {
+      if (!saved) await send(fresh);
+      return;
+    }
 
     await writeJsonCache(namespace, scope, fresh, LidarrClient.searchResultTtlMs);
     await send(fresh);
@@ -2007,8 +2015,19 @@ export class LidarrClient {
       })
       .catch(() => ({ artists: [] as LidarrArtistSearchResult[], albums: [] as LidarrAlbumSearchResult[] }));
 
-    const lookupArtists = await lookupArtistsPromise;
-    await onProgress?.({ artists: lookupArtists, albums: [], singles: [] });
+    // Lidarr's music-info server sometimes fails one kind of lookup; show what the others found instead of an error
+    let artistLookupError: unknown;
+    const lookupArtists = await lookupArtistsPromise.catch((error: unknown) => {
+      artistLookupError = error;
+      return [] as LidarrArtistSearchResult[];
+    });
+    if (!artistLookupError) await onProgress?.({ artists: lookupArtists, albums: [], singles: [] });
+    const finish = (result: LidarrDiscoverSearchResult) => {
+      if (artistLookupError === undefined) return result;
+      if (result.artists.length + result.albums.length + result.singles.length === 0) throw artistLookupError;
+      partialSearchResults.add(result);
+      return result;
+    };
 
     const [rules, albumsRaw, songsRaw, libraryAlbumsRaw] = await Promise.all([
       rulesPromise,
@@ -2081,8 +2100,8 @@ export class LidarrClient {
     const lidarrOnly = onProgress ? await build(lookupArtists, []) : null;
     if (lidarrOnly) await onProgress?.(lidarrOnly);
     const popular = await popularPromise;
-    if (lidarrOnly && popular.artists.length === 0 && popular.albums.length === 0) return lidarrOnly;
-    return build(this.mergeArtistResults(popular.artists, lookupArtists), popular.albums);
+    if (lidarrOnly && popular.artists.length === 0 && popular.albums.length === 0) return finish(lidarrOnly);
+    return finish(await build(this.mergeArtistResults(popular.artists, lookupArtists), popular.albums));
   }
 
   private async getAllArtists(): Promise<LidarrArtist[]> {
@@ -2717,6 +2736,14 @@ export class LidarrClient {
     });
 
     await this.invalidateCaches();
+  }
+
+  // Lidarr's "Search Monitored" for one artist
+  async triggerArtistSearch(artistId: number): Promise<void> {
+    await this.request<Record<string, unknown>>("/api/v1/command", {
+      method: "POST",
+      body: JSON.stringify({ name: "ArtistSearch", artistId })
+    });
   }
 
   async setAlbumsMonitored(albumIds: number[], monitored: boolean = true): Promise<void> {

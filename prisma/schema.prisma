@@ -122,6 +122,7 @@ model AppConfig {
   appUrl                   String?
   runtimeSecret            String?
   jellyfinUrl              String?
+  jellyfinPublicUrl        String?
   jellyfinApiKeyEncrypted  String?
   lidarrUrl                String?
   lidarrApiKeyEncrypted    String?

@@ -27,10 +27,26 @@ vi.mock("@/lib/requests/sync-rate-limit", () => ({
   shouldRunRequestListSync
 }));
 
+const getRuntimeConfig = vi.fn();
+vi.mock("@/lib/settings/store", () => ({ getRuntimeConfig }));
+
 describe("GET /api/requests", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     shouldRunRequestListSync.mockResolvedValue(true);
+    getRuntimeConfig.mockResolvedValue({ jellyfinPublicUrl: null });
+  });
+
+  it("tells the page where Jellyfin links point, for ready requests", async () => {
+    requireUser.mockResolvedValue({ id: "u1", role: Role.USER });
+    syncSubmittedAlbumRequestsIfStale.mockResolvedValue([]);
+    findMany.mockResolvedValue([]);
+    getRuntimeConfig.mockResolvedValue({ jellyfinPublicUrl: "https://jf.example" });
+
+    const { GET } = await import("../app/api/requests/route");
+    const payload = await (await GET(new NextRequest("http://localhost:3000/api/requests"))).json();
+
+    expect(payload.jellyfinPublicUrl).toBe("https://jf.example");
   });
 
   it("returns paginated requests with nextCursor and hasMore", async () => {
@@ -58,7 +74,8 @@ describe("GET /api/requests", () => {
         { id: "req-2", artistName: "Artist 2", status: "PENDING", createdAt: "2026-03-12T11:00:00.000Z" }
       ],
       nextCursor: "req-2",
-      hasMore: true
+      hasMore: true,
+      jellyfinPublicUrl: null
     });
   });
 
@@ -100,7 +117,8 @@ describe("GET /api/requests", () => {
         { id: "req-1", artistName: "Artist 1", status: "PENDING", createdAt: "2026-03-12T10:00:00.000Z" }
       ],
       nextCursor: null,
-      hasMore: false
+      hasMore: false,
+      jellyfinPublicUrl: null
     });
   });
 
@@ -116,6 +134,6 @@ describe("GET /api/requests", () => {
 
     expect(response.status).toBe(200);
     expect(syncSubmittedAlbumRequestsIfStale).not.toHaveBeenCalled();
-    expect(payload).toEqual({ requests: [], nextCursor: null, hasMore: false });
+    expect(payload).toEqual({ requests: [], nextCursor: null, hasMore: false, jellyfinPublicUrl: null });
   });
 });

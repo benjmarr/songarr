@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast-provider";
 type SettingsPayload = {
   appUrl: string | null;
   jellyfinUrl: string | null;
+  jellyfinPublicUrl: string | null;
   jellyfinApiKey: string | null;
   lidarrUrl: string | null;
   lidarrApiKey: string | null;
@@ -36,6 +37,7 @@ type PasswordPayload = {
 const defaultState: SettingsPayload = {
   appUrl: "",
   jellyfinUrl: "",
+  jellyfinPublicUrl: "",
   jellyfinApiKey: "",
   lidarrUrl: "",
   lidarrApiKey: "",
@@ -155,6 +157,7 @@ export function AdminSettingsForm() {
     ...extra,
     appUrl: state.appUrl?.trim() ? state.appUrl.trim() : null,
     jellyfinUrl: state.jellyfinUrl?.trim() ? state.jellyfinUrl.trim() : null,
+    jellyfinPublicUrl: state.jellyfinPublicUrl?.trim() ? state.jellyfinPublicUrl.trim() : null,
     jellyfinApiKey: state.jellyfinApiKey?.trim() ? state.jellyfinApiKey.trim() : null,
     lidarrUrl: state.lidarrUrl?.trim() ? state.lidarrUrl.trim() : null,
     lidarrApiKey: state.lidarrApiKey?.trim() ? state.lidarrApiKey.trim() : null,
@@ -401,6 +404,20 @@ export function AdminSettingsForm() {
                   className="field"
                   placeholder="Paste API key"
                 />
+              </label>
+              <label className="block text-sm md:col-span-2" htmlFor="jellyfin-public-url">
+                <span className="mb-2 block text-muted">Address for links (from outside home)</span>
+                <input
+                  id="jellyfin-public-url"
+                  type="url"
+                  value={state.jellyfinPublicUrl ?? ""}
+                  onChange={(event) => setState((prev) => ({ ...prev, jellyfinPublicUrl: event.target.value }))}
+                  className="field"
+                  placeholder="https://jellyfin.example.com"
+                />
+                <span className="mt-1.5 block text-xs text-muted">
+                  &ldquo;Ready to play&rdquo; notifications and ready requests link here. Leave empty for no links.
+                </span>
               </label>
             </div>
           </section>

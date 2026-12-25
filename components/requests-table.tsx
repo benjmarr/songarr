@@ -51,6 +51,7 @@ type RequestsPayload = {
   requests?: RequestItem[];
   nextCursor?: string | null;
   hasMore?: boolean;
+  jellyfinPublicUrl?: string | null;
 };
 
 const REQUEST_ROW_CLASS_NAME =
@@ -79,6 +80,7 @@ export function RequestsTable({ admin = false }: Props) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [jellyfinPublicUrl, setJellyfinPublicUrl] = useState<string | null>(null);
   const [acting, setActing] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
@@ -110,6 +112,7 @@ export function RequestsTable({ admin = false }: Props) {
     setItems(payload.requests ?? []);
     setNextCursor(payload.nextCursor ?? null);
     setHasMore(payload.hasMore ?? false);
+    setJellyfinPublicUrl(payload.jellyfinPublicUrl ?? null);
     setLoading(false);
   }, [loadPage]);
 
@@ -139,7 +142,7 @@ export function RequestsTable({ admin = false }: Props) {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  const onModerate = async (id: string, action: "approve" | "reject") => {
+  const onModerate = async (id: string, action: "approve" | "reject" | "retry") => {
     setActing(id);
 
     const response = await fetch(`/api/requests/${id}`, {
@@ -150,7 +153,7 @@ export function RequestsTable({ admin = false }: Props) {
       body: JSON.stringify({ action })
     });
 
-    const payload = (await response.json()) as { error?: string };
+    const payload = (await response.json()) as { error?: string; request?: { status?: string; failureReason?: string | null } };
 
     if (!response.ok) {
       toast.error(payload.error ?? "Failed to update request", "Requests");
@@ -159,7 +162,16 @@ export function RequestsTable({ admin = false }: Props) {
     }
 
     setActing(null);
-    toast.success(action === "approve" ? "Request approved." : "Request rejected.", "Requests");
+    if (action === "retry" && payload.request?.status === "FAILED") {
+      // Lidarr's own errors are raw JSON; the row keeps the detail for admins
+      const reason = payload.request.failureReason;
+      toast.error(reason && !reason.startsWith("Lidarr API error") ? reason : "Lidarr couldn't take the request.", "Requests");
+    } else {
+      toast.success(
+        action === "retry" ? "Trying again: Lidarr is searching." : action === "approve" ? "Request approved." : "Request rejected.",
+        "Requests"
+      );
+    }
     await load();
   };
 
@@ -274,6 +286,26 @@ export function RequestsTable({ admin = false }: Props) {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={item.status} />
+                    {jellyfinPublicUrl && getRequestStatusGroup(item.status) === "ready" ? (
+                      <a
+                        href={`/api/requests/${item.id}/jellyfin`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-ghost min-h-9"
+                      >
+                        Open in Jellyfin
+                      </a>
+                    ) : null}
+                    {item.status === "FAILED" ? (
+                      <button
+                        type="button"
+                        disabled={acting === item.id}
+                        onClick={() => void onModerate(item.id, "retry")}
+                        className="btn-ghost min-h-9"
+                      >
+                        {acting === item.id ? "Working..." : "Try again"}
+                      </button>
+                    ) : null}
                     {admin ? (
                       <>
                         {item.status === "PENDING" && (
@@ -386,6 +418,9 @@ export function RequestsTable({ admin = false }: Props) {
                 subtitle={`${item.artistName} · ${formatRelativeDay(item.createdAt)}`}
                 status={item.status}
                 failureReason={item.failureReason}
+                onRetry={() => void onModerate(item.id, "retry")}
+                retrying={acting === item.id}
+                jellyfinUrl={jellyfinPublicUrl ? `/api/requests/${item.id}/jellyfin` : null}
               />
             ))}
           </div>

@@ -80,6 +80,16 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
     expect(body.monitorNewItems).toBe("none");
   });
 
+  it("asks Lidarr to search one artist's monitored albums with its ArtistSearch command", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ id: 1 })));
+
+    await new LidarrClient("http://lidarr:8686", "key").triggerArtistSearch(25);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("http://lidarr:8686/api/v1/command");
+    expect(JSON.parse(String(init?.body))).toEqual({ name: "ArtistSearch", artistId: 25 });
+  });
+
   it("monitors artists through Lidarr's bulk editor without letting their future releases download on their own", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse([])));
 
@@ -2803,11 +2813,14 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
   describe("streamDiscover keeps results for a week and refreshes them in the background", () => {
     let artistName = "Fleetwood Mac";
     let lidarrDown = false;
+    let albumLookup: unknown[] = [];
     beforeEach(() => {
       artistName = "Fleetwood Mac";
       lidarrDown = false;
+      albumLookup = [];
       fetchMock.mockImplementation((input: RequestInfo | URL) => {
         const url = String(input);
+        if (url.includes("/api/v1/album/lookup?term=fleetwood")) return Promise.resolve(jsonResponse(albumLookup));
         if (url.includes("/api/v1/artist/lookup?term=fleetwood")) {
           return Promise.resolve(lidarrDown ? new Response("down", { status: 503 }) : jsonResponse([{ artistName, foreignArtistId: "fm" }]));
         }
@@ -2819,15 +2832,49 @@ let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: Request
     });
 
     let sentJson: string[] = [];
+    let shownAlbums: string[][] = [];
     const run = async () => {
       const shown: string[][] = [];
       sentJson = [];
+      shownAlbums = [];
       await new LidarrClient("http://lidarr", "test-key").streamDiscover("fleetwood", undefined, (result) => {
         shown.push(result.artists.map((artist) => artist.artistName));
+        shownAlbums.push(result.albums.map((album) => album.title));
         sentJson.push(JSON.stringify(result));
       });
       return shown;
     };
+    const rumours = {
+      title: "Rumours",
+      foreignAlbumId: "rumours",
+      albumType: "Album",
+      artist: { artistName: "Fleetwood Mac", foreignArtistId: "fm" }
+    };
+
+    // Lidarr's online music-info server sometimes fails one kind of lookup (2 of 16 artist lookups in a day)
+    it("shows what the other lookups found when only the artist lookup fails", async () => {
+      lidarrDown = true;
+      albumLookup = [rumours];
+      expect(await run()).toEqual([[]]);
+      expect(shownAlbums.at(-1)).toEqual(["Rumours"]);
+    });
+
+    it("keeps a good saved result instead of one missing its artists", async () => {
+      await run();
+      lidarrDown = true;
+      albumLookup = [rumours];
+      expect(await run()).toEqual([["Fleetwood Mac"]]);
+      lidarrDown = false;
+      expect((await run())[0]).toEqual(["Fleetwood Mac"]);
+    });
+
+    it("does not save a result missing its artists for the week", async () => {
+      lidarrDown = true;
+      albumLookup = [rumours];
+      await run();
+      albumLookup = [];
+      await expect(run()).rejects.toThrow(); // nothing saved, and now every lookup comes back empty
+    });
 
     it("never sends the same result twice in a row, then shows the saved result straight away", async () => {
       expect(await run()).toEqual([["Fleetwood Mac"]]);
