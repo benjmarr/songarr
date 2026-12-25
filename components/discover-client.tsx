@@ -19,6 +19,7 @@ import {
 } from "@/lib/discover/release-browser";
 import { pickPreferredImageUrl, type ImageAsset } from "@/lib/image-selection";
 import { markRequested } from "@/lib/discover/mark-requested";
+import { readJsonLines } from "@/lib/http/read-json-lines";
 import { useProgressiveCount } from "@/lib/use-progressive-count";
 
 type Artist = {
@@ -552,6 +553,8 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
   });
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Results are on screen but later stages (Lidarr's releases, Deezer's picks, a background refresh) are still coming
+  const [loadingMore, setLoadingMore] = useState(false);
   const [submitting, setSubmitting] = useState<string | null>(null);
 
   const requestSequence = useRef(0);
@@ -622,6 +625,7 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
       setResults(emptyResults);
       setSubmittedQuery("");
       setLoading(false);
+      setLoadingMore(false);
       const emptyHref = buildDiscoverStateHref("", nextFilter, nextSort);
       writeDiscoverHistory("replace", emptyHref);
       return;
@@ -640,33 +644,46 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
       const response = await fetch(`/api/search/artists?q=${encodeURIComponent(trimmedTerm)}`, {
         signal: abortController.signal
       });
-      const payload = (await response.json()) as DiscoveryResults & { error?: string };
 
-      if (currentSeq !== requestSequence.current) {
+      if (!response.ok || !response.body) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        if (currentSeq === requestSequence.current) {
+          toast.error(payload.error ?? "Search failed", "Discover");
+        }
         return;
       }
 
-      if (!response.ok) {
-        toast.error(payload.error ?? "Search failed", "Discover");
-        return;
-      }
-
-      const nextResults = {
-        artists: payload.artists ?? [],
-        albums: payload.albums ?? [],
-        singles: payload.singles ?? []
-      };
       const nextHref = buildDiscoverStateHref(trimmedTerm, nextFilter, nextSort);
-      const nextSnapshot = {
-        query: trimmedTerm,
-        filter: nextFilter,
-        sort: nextSort,
-        results: nextResults
-      } satisfies DiscoverHistoryState["discoverSnapshot"];
+      let historyMode: "push" | "replace" = "push";
+      // Each line is a fuller answer than the last: a saved result or Lidarr's artists, then releases, then Deezer's picks
+      await readJsonLines(response.body, (line) => {
+        if (currentSeq !== requestSequence.current) {
+          return;
+        }
 
-      setResults(nextResults);
-      setSubmittedQuery(trimmedTerm);
-      writeDiscoverHistory("push", nextHref, nextSnapshot);
+        const payload = line as DiscoveryResults & { error?: string };
+        if (payload.error) {
+          toast.error(payload.error, "Discover");
+          return;
+        }
+
+        const nextResults = {
+          artists: payload.artists ?? [],
+          albums: payload.albums ?? [],
+          singles: payload.singles ?? []
+        };
+        setResults(nextResults);
+        setSubmittedQuery(trimmedTerm);
+        writeDiscoverHistory(historyMode, nextHref, {
+          query: trimmedTerm,
+          filter: nextFilter,
+          sort: nextSort,
+          results: nextResults
+        });
+        historyMode = "replace";
+        setLoading(false);
+        setLoadingMore(true);
+      });
     } catch (error) {
       if (currentSeq !== requestSequence.current) {
         return;
@@ -682,8 +699,11 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
         searchAbortRef.current = null;
       }
 
-      if (showLoader && currentSeq === requestSequence.current) {
-        setLoading(false);
+      if (currentSeq === requestSequence.current) {
+        setLoadingMore(false);
+        if (showLoader) {
+          setLoading(false);
+        }
       }
     }
   }, [buildDiscoverStateHref, filter, sort, toast, writeDiscoverHistory]);
@@ -779,6 +799,10 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
 
   const clearSearch = useCallback(() => {
     const emptyHref = buildDiscoverStateHref("", filter, sort);
+    // Stop a search still streaming in, or its later stages would refill the cleared page
+    searchAbortRef.current?.abort();
+    requestSequence.current += 1;
+    setLoadingMore(false);
     setQuery("");
     setSubmittedQuery("");
     setResults(emptyResults);
@@ -1142,6 +1166,13 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
             <div className="progress-bar progress-bar-secondary absolute inset-y-0 rounded-full bg-[color:color-mix(in_srgb,var(--accent-active)_72%,white_28%)]" />
           </div>
         </section>
+      ) : null}
+
+      {loadingMore && isSearchActive ? (
+        <p role="status" className="flex items-center gap-2 text-xs text-muted">
+          <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+          Finding more results…
+        </p>
       ) : null}
 
       {(filter === "all" || filter === "artists") && filteredArtists.length > 0 ? (
