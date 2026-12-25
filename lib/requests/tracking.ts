@@ -5,6 +5,49 @@ import { notifyRequestEvent } from "@/lib/notifications/notify";
 import { effectiveLimit, type TimeLimitRange } from "@/lib/notifications/time-limit";
 
 const HOUR_MS = 3_600_000;
+const REPAIR_SEARCH_EVERY_MS = 24 * HOUR_MS;
+// shortcut: in-process memory, so a restart allows one extra search per request; fine for one instance
+const lastRepairSearchAt = new Map<string, number>();
+
+// Monitoring an artist lets Lidarr grab every album of it that is marked and missing. Only do it when
+// the missing albums are the requested one or others requested through Songarr, never a forgotten back catalogue.
+export const monitorArtistForRequest = async (client: LidarrClient, artistId: number, requestedAlbumId: number) => {
+  const others = (await client.getAlbumsByArtistId(artistId)).filter(
+    (album) => album.id !== requestedAlbumId && album.monitored === true && !client.isAlbumFullyAvailable(album)
+  );
+  if (others.length > 0) {
+    const requested = await prisma.request.findMany({
+      where: { lidarrAlbumId: { in: others.map((album) => album.id) }, status: { not: RequestStatus.REJECTED } },
+      select: { lidarrAlbumId: true }
+    });
+    const requestedIds = new Set(requested.map((request) => request.lidarrAlbumId));
+    if (others.some((album) => !requestedIds.has(album.id))) return false;
+  }
+  await client.setArtistsMonitored([artistId]);
+  return true;
+};
+
+// Lidarr can unmark a requested album (it did after adding a new artist) or leave its artist unmonitored,
+// which keeps the album out of Wanted and away from automatic grabbing
+const repairLidarrMarks = async (
+  client: LidarrClient,
+  requestId: string,
+  album: NonNullable<Awaited<ReturnType<LidarrClient["getAlbumById"]>>>,
+  now: Date
+) => {
+  if (album.monitored === false) {
+    await client.setAlbumsMonitored([album.id], true);
+    // Old albums never appear in Lidarr's feed of new releases, so search; but not every run if someone keeps unmarking it
+    const last = lastRepairSearchAt.get(requestId);
+    if (last === undefined || now.getTime() - last >= REPAIR_SEARCH_EVERY_MS) {
+      lastRepairSearchAt.set(requestId, now.getTime());
+      await client.triggerAlbumSearch([album.id]);
+    }
+  }
+  if (album.artist?.monitored === false && album.artistId) {
+    await monitorArtistForRequest(client, album.artistId, album.id);
+  }
+};
 
 const pastLimit = (
   r: { submittedAt: Date | null; createdAt: Date; requestedBy: { timeLimitValue: number; timeLimitUnit: "HOURS" | "DAYS" } },
@@ -43,14 +86,11 @@ export const trackAlbumRequests = async (client: LidarrClient, range: TimeLimitR
         }
         continue;
       }
-      // Lidarr can unmark a requested album (it did after adding a new artist): mark it wanted and search again
-      if (r.status === RequestStatus.SUBMITTED && lidarrAlbum.monitored === false) {
-        await client.setAlbumsMonitored([lidarrAlbum.id], true);
-        await client.triggerAlbumSearch([lidarrAlbum.id]);
-      }
-      // Artists Songarr added before this fix are unmonitored, which keeps their albums out of Wanted
-      if (r.status === RequestStatus.SUBMITTED && lidarrAlbum.artist?.monitored === false && lidarrAlbum.artistId) {
-        await client.setArtistsMonitored([lidarrAlbum.artistId]);
+      if (r.status === RequestStatus.SUBMITTED) {
+        // A failed repair must not skip the time limit below, or the request never fails and nobody is told
+        await repairLidarrMarks(client, r.id, lidarrAlbum, now).catch((error) =>
+          console.error("Lidarr repair failed", r.id, error)
+        );
       }
 
       const reason = r.status === RequestStatus.SUBMITTED ? pastLimit(r, range, now) : null;

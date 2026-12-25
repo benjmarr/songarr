@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { LidarrClient } from "@/lib/lidarr/client";
 import { notifyRequestEvent } from "@/lib/notifications/notify";
 import { getRuntimeConfig } from "@/lib/settings/store";
-import { trackAlbumRequests, trackArtistRequests } from "@/lib/requests/tracking";
+import { monitorArtistForRequest, trackAlbumRequests, trackArtistRequests } from "@/lib/requests/tracking";
 
 export type CreateArtistRequestInput = {
   requestedById: string;
@@ -297,9 +297,13 @@ const submitAlbumToLidarr = async (input: {
     qualityProfileId: positiveNumber(existingArtist?.qualityProfileId) ?? config.lidarrQualityProfileId,
     metadataProfileId: positiveNumber(existingArtist?.metadataProfileId) ?? config.lidarrMetadataProfileId
   });
-  if (existingArtist?.monitored === false) {
-    await client.setArtistsMonitored([existingArtist.id]);
-  }
+  // Best effort: the album is already marked and searched, and tracking retries the artist later
+  const monitorExistingArtist = async (albumId: number) => {
+    if (existingArtist?.monitored !== false) return;
+    await monitorArtistForRequest(client, existingArtist.id, albumId).catch((error) =>
+      console.error("Monitoring artist in Lidarr failed", existingArtist?.id, error)
+    );
+  };
   const qualityProfileId = defaults.qualityProfileId;
   const metadataProfileId = defaults.metadataProfileId;
   const rootFolderPath = defaults.rootFolderPath;
@@ -310,6 +314,7 @@ const submitAlbumToLidarr = async (input: {
       const wasAlreadyMonitored = existingAlbum.monitored === true;
       await client.setAlbumsMonitored([existingAlbum.id], true);
       await client.triggerAlbumSearch([existingAlbum.id]);
+      await monitorExistingArtist(existingAlbum.id);
 
       return {
         exists: wasAlreadyMonitored,
@@ -350,6 +355,7 @@ const submitAlbumToLidarr = async (input: {
 
   await client.setAlbumsMonitored([resolvedAlbum.id], true);
   await client.triggerAlbumSearch([resolvedAlbum.id]);
+  await monitorExistingArtist(resolvedAlbum.id);
 
   return {
     exists: false,

@@ -193,6 +193,7 @@ describe("request service", () => {
 
     clientInstance.setAlbumsMonitored.mockResolvedValue(undefined);
     clientInstance.triggerAlbumSearch.mockResolvedValue(undefined);
+    clientInstance.getAlbumsByArtistId.mockResolvedValue([{ id: 99, monitored: true }]);
 
     const { createAlbumRequest } = await import("../lib/requests/service");
     const result = await createAlbumRequest({
