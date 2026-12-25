@@ -688,6 +688,9 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
     }
   }, [buildDiscoverStateHref, filter, sort, toast, writeDiscoverHistory]);
 
+  // Syncs URL search params (an external system) into local state on navigation; the setState calls
+  // here are the documented "sync to React" exception, not cascading renders.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const currentQuery = searchParams.get("q")?.trim() ?? "";
     const nextFilter = (() => {
@@ -733,6 +736,7 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
     setResults(emptyResults);
     setIsHistoryReady(true);
   }, [buildDiscoverStateHref, filter, searchParams, sort]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (!isHistoryReady) {
