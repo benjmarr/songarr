@@ -9,7 +9,6 @@ import { useToast } from "@/components/ui/toast-provider";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatRelativeDay, PhoneRequestRow } from "@/components/requests/phone-request-row";
 import { getRequestStatusGroup } from "@/lib/requests/status-labels";
-import { jellyfinSearchUrl } from "@/lib/jellyfin/link";
 
 type RequestItem = {
   id: string;
@@ -289,7 +288,7 @@ export function RequestsTable({ admin = false }: Props) {
                     <StatusBadge status={item.status} />
                     {jellyfinPublicUrl && getRequestStatusGroup(item.status) === "ready" ? (
                       <a
-                        href={jellyfinSearchUrl(jellyfinPublicUrl, item.albumTitle ?? item.artistName) ?? undefined}
+                        href={`/api/requests/${item.id}/jellyfin`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="btn-ghost min-h-9"
@@ -421,7 +420,7 @@ export function RequestsTable({ admin = false }: Props) {
                 failureReason={item.failureReason}
                 onRetry={() => void onModerate(item.id, "retry")}
                 retrying={acting === item.id}
-                jellyfinUrl={jellyfinSearchUrl(jellyfinPublicUrl, item.albumTitle ?? item.artistName)}
+                jellyfinUrl={jellyfinPublicUrl ? `/api/requests/${item.id}/jellyfin` : null}
               />
             ))}
           </div>

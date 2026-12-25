@@ -45,15 +45,15 @@ describe("buildNotificationMessage", () => {
     expect(m.push).toEqual({ title: "Ready to play", body: "Hot Pink — Doja Cat", url: "/requests" });
     expect(m.text).toContain("https://m.example/requests");
   });
-  it("ready, opening the album in Jellyfin when its outside address is set", () => {
-    const m = buildNotificationMessage(event, "https://m.example", "https://jf.example");
-    expect(m.push.url).toBe("https://jf.example/web/#/search?query=Hot%20Pink");
-    expect(m.text).toContain("Open in Jellyfin: https://jf.example/web/#/search?query=Hot%20Pink");
-    expect(m.html).toContain('href="https://jf.example/web/#/search?query=Hot%20Pink"');
+  it("ready, with a link to the album in Jellyfin", () => {
+    const m = buildNotificationMessage(event, "https://m.example", "https://jf.example/web/#/details?id=a1&serverId=s1");
+    expect(m.push.url).toBe("https://jf.example/web/#/details?id=a1&serverId=s1");
+    expect(m.text).toContain("Open in Jellyfin: https://jf.example/web/#/details?id=a1&serverId=s1");
+    expect(m.html).toContain('href="https://jf.example/web/#/details?id=a1&amp;serverId=s1"');
     expect(m.text).toContain("https://m.example/requests");
   });
   it("failed requests never link to Jellyfin", () => {
-    const m = buildNotificationMessage({ ...event, kind: "failed" }, "https://m.example", "https://jf.example");
+    const m = buildNotificationMessage({ ...event, kind: "failed" }, "https://m.example", "https://jf.example/web/#/details?id=a1");
     expect(m.push.url).toBe("/requests");
     expect(m.text).not.toContain("jf.example");
   });

@@ -26,7 +26,21 @@ export class JellyfinClient {
       throw new Error(`Jellyfin API error (${response.status})`);
     }
   }
+
+  async searchMusic(type: "MusicAlbum" | "MusicArtist", term: string): Promise<JellyfinMusicItem[]> {
+    const params = new URLSearchParams({ IncludeItemTypes: type, Recursive: "true", SearchTerm: term, Limit: "20" });
+    const response = await fetch(`${this.baseUrl.replace(/\/$/, "")}/Items?${params}`, {
+      headers: { Authorization: getJellyfinAuthHeader(this.apiKey) },
+      signal: AbortSignal.timeout(JELLYFIN_TIMEOUT_MS)
+    });
+    if (!response.ok) {
+      throw new Error(`Jellyfin API error (${response.status})`);
+    }
+    return ((await response.json()) as { Items?: JellyfinMusicItem[] }).Items ?? [];
+  }
 }
+
+export type JellyfinMusicItem = { Id: string; ServerId: string; Name: string; AlbumArtist?: string };
 
 type JellyfinAuthResponse = {
   User?: {

@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getRuntimeConfig } from "@/lib/settings/store";
 import { isEmailConfigured, sendEmail } from "@/lib/notifications/email";
 import { sendPushToUser } from "@/lib/notifications/push";
-import { jellyfinSearchUrl } from "@/lib/jellyfin/link";
+import { findJellyfinLink } from "@/lib/jellyfin/link";
 
 export type RequestEvent = {
   userId: string;
@@ -15,10 +15,10 @@ export type RequestEvent = {
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-export const buildNotificationMessage = (event: RequestEvent, appUrl: string, jellyfinPublicUrl?: string | null) => {
+export const buildNotificationMessage = (event: RequestEvent, appUrl: string, jellyfinLink?: string | null) => {
   const { kind, artistName, albumTitle, reason } = event;
   const url = `${appUrl.replace(/\/+$/, "")}/requests`;
-  const jellyfin = kind === "ready" ? jellyfinSearchUrl(jellyfinPublicUrl, albumTitle ?? artistName) : null;
+  const jellyfin = kind === "ready" ? jellyfinLink ?? null : null;
   const subject =
     kind === "ready"
       ? `Ready: ${albumTitle} by ${artistName}`
@@ -45,7 +45,8 @@ export const notifyRequestEvent = async (event: RequestEvent): Promise<void> => 
   let message: ReturnType<typeof buildNotificationMessage>;
   try {
     const config = await getRuntimeConfig();
-    message = buildNotificationMessage(event, config.appUrl, config.jellyfinPublicUrl);
+    const jellyfin = event.kind === "ready" ? await findJellyfinLink(config, event.artistName, event.albumTitle) : null;
+    message = buildNotificationMessage(event, config.appUrl, jellyfin);
     const user = await prisma.user.findUnique({ where: { id: event.userId }, select: { email: true } });
     if (user?.email && isEmailConfigured(config)) {
       try {
