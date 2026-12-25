@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { withOptimizedImageUrlsForMany } from "@/lib/images";
 import type { ImageAsset } from "@/lib/image-selection";
 import { LidarrClient } from "@/lib/lidarr/client";
-import { syncSubmittedAlbumRequests } from "@/lib/requests/service";
+import { syncSubmittedAlbumRequestsIfStale } from "@/lib/requests/service";
 import { getRuntimeConfig } from "@/lib/settings/store";
 
 export const QUEUED_REQUEST_STATUSES: RequestStatus[] = [
@@ -253,7 +253,7 @@ export const getDiscoverHomeData = async (): Promise<DiscoverHomeData> => {
       return getUnavailableDiscoverHomeData(await getQueuedRequestCount());
     }
 
-    await syncSubmittedAlbumRequests();
+    await syncSubmittedAlbumRequestsIfStale();
     const queuedRequestCount = await getQueuedRequestCount();
 
     const librarySummary = await getLibrarySummary(lidarr);
