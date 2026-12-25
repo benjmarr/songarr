@@ -995,6 +995,8 @@ export class LidarrClient {
 
     const response = await fetch(url, {
       ...init,
+      // Without this a stalled Lidarr held the request (and the tracking tick) for undici's 5-minute default
+      signal: init?.signal ?? AbortSignal.timeout(10_000),
       headers: {
         "Content-Type": "application/json",
         "X-Api-Key": this.apiKey,
