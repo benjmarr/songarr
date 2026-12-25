@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast-provider";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatRelativeDay, PhoneRequestRow } from "@/components/requests/phone-request-row";
 import { getRequestStatusGroup } from "@/lib/requests/status-labels";
+import { jellyfinSearchUrl } from "@/lib/jellyfin/link";
 
 type RequestItem = {
   id: string;
@@ -51,6 +52,7 @@ type RequestsPayload = {
   requests?: RequestItem[];
   nextCursor?: string | null;
   hasMore?: boolean;
+  jellyfinPublicUrl?: string | null;
 };
 
 const REQUEST_ROW_CLASS_NAME =
@@ -79,6 +81,7 @@ export function RequestsTable({ admin = false }: Props) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [jellyfinPublicUrl, setJellyfinPublicUrl] = useState<string | null>(null);
   const [acting, setActing] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
@@ -110,6 +113,7 @@ export function RequestsTable({ admin = false }: Props) {
     setItems(payload.requests ?? []);
     setNextCursor(payload.nextCursor ?? null);
     setHasMore(payload.hasMore ?? false);
+    setJellyfinPublicUrl(payload.jellyfinPublicUrl ?? null);
     setLoading(false);
   }, [loadPage]);
 
@@ -281,6 +285,16 @@ export function RequestsTable({ admin = false }: Props) {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={item.status} />
+                    {jellyfinPublicUrl && getRequestStatusGroup(item.status) === "ready" ? (
+                      <a
+                        href={jellyfinSearchUrl(jellyfinPublicUrl, item.albumTitle ?? item.artistName) ?? undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-ghost min-h-9"
+                      >
+                        Open in Jellyfin
+                      </a>
+                    ) : null}
                     {item.status === "FAILED" ? (
                       <button
                         type="button"
@@ -405,6 +419,7 @@ export function RequestsTable({ admin = false }: Props) {
                 failureReason={item.failureReason}
                 onRetry={() => void onModerate(item.id, "retry")}
                 retrying={acting === item.id}
+                jellyfinUrl={jellyfinSearchUrl(jellyfinPublicUrl, item.albumTitle ?? item.artistName)}
               />
             ))}
           </div>

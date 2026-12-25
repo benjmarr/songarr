@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getRuntimeConfig } from "@/lib/settings/store";
 import { isEmailConfigured, sendEmail } from "@/lib/notifications/email";
 import { sendPushToUser } from "@/lib/notifications/push";
+import { jellyfinSearchUrl } from "@/lib/jellyfin/link";
 
 export type RequestEvent = {
   userId: string;
@@ -14,9 +15,10 @@ export type RequestEvent = {
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-export const buildNotificationMessage = (event: RequestEvent, appUrl: string) => {
+export const buildNotificationMessage = (event: RequestEvent, appUrl: string, jellyfinPublicUrl?: string | null) => {
   const { kind, artistName, albumTitle, reason } = event;
   const url = `${appUrl.replace(/\/+$/, "")}/requests`;
+  const jellyfin = kind === "ready" ? jellyfinSearchUrl(jellyfinPublicUrl, albumTitle ?? artistName) : null;
   const subject =
     kind === "ready"
       ? `Ready: ${albumTitle} by ${artistName}`
@@ -25,12 +27,16 @@ export const buildNotificationMessage = (event: RequestEvent, appUrl: string) =>
         : `Couldn't get anything by ${artistName}`;
   const what = albumTitle ? `${albumTitle} — ${artistName}` : artistName;
   const line = kind === "ready" ? `${what} is ready to play.` : `We couldn't get ${what}.${reason ? ` ${reason}.` : ""}`;
-  const text = `${line}\n\n${url}`;
-  const html = `<p>${escapeHtml(line)}</p><p><a href="${escapeHtml(url)}">Open Songarr</a></p>`;
+  const text = `${line}\n\n${jellyfin ? `Open in Jellyfin: ${jellyfin}\n\n` : ""}${url}`;
+  const html =
+    `<p>${escapeHtml(line)}</p>` +
+    (jellyfin ? `<p><a href="${escapeHtml(jellyfin)}">Open in Jellyfin</a></p>` : "") +
+    `<p><a href="${escapeHtml(url)}">Open Songarr</a></p>`;
   const push = {
     title: kind === "ready" ? "Ready to play" : "Request failed",
     body: kind === "failed" && reason ? `${what} · ${reason}` : what,
-    url: "/requests" // relative: sw.js resolves it against the origin the app is installed from
+    // Jellyfin when it has an outside address; else relative, which sw.js resolves against Songarr's own origin
+    url: jellyfin ?? "/requests"
   };
   return { subject, text, html, push };
 };
@@ -39,7 +45,7 @@ export const notifyRequestEvent = async (event: RequestEvent): Promise<void> => 
   let message: ReturnType<typeof buildNotificationMessage>;
   try {
     const config = await getRuntimeConfig();
-    message = buildNotificationMessage(event, config.appUrl);
+    message = buildNotificationMessage(event, config.appUrl, config.jellyfinPublicUrl);
     const user = await prisma.user.findUnique({ where: { id: event.userId }, select: { email: true } });
     if (user?.email && isEmailConfigured(config)) {
       try {

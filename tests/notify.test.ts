@@ -45,6 +45,18 @@ describe("buildNotificationMessage", () => {
     expect(m.push).toEqual({ title: "Ready to play", body: "Hot Pink — Doja Cat", url: "/requests" });
     expect(m.text).toContain("https://m.example/requests");
   });
+  it("ready, opening the album in Jellyfin when its outside address is set", () => {
+    const m = buildNotificationMessage(event, "https://m.example", "https://jf.example");
+    expect(m.push.url).toBe("https://jf.example/web/#/search?query=Hot%20Pink");
+    expect(m.text).toContain("Open in Jellyfin: https://jf.example/web/#/search?query=Hot%20Pink");
+    expect(m.html).toContain('href="https://jf.example/web/#/search?query=Hot%20Pink"');
+    expect(m.text).toContain("https://m.example/requests");
+  });
+  it("failed requests never link to Jellyfin", () => {
+    const m = buildNotificationMessage({ ...event, kind: "failed" }, "https://m.example", "https://jf.example");
+    expect(m.push.url).toBe("/requests");
+    expect(m.text).not.toContain("jf.example");
+  });
   it("failed album", () => {
     const m = buildNotificationMessage({ ...event, kind: "failed", reason: "Not found after 3 days" }, "https://m.example");
     expect(m.subject).toBe("Couldn't get Hot Pink by Doja Cat");

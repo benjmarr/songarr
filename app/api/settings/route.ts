@@ -13,6 +13,7 @@ import { getRuntimeConfig, updateConfig, type RuntimeConfig } from "@/lib/settin
 const settingsSchema = z.object({
   appUrl: z.string().url().nullable().optional(),
   jellyfinUrl: z.string().url().nullable().optional(),
+  jellyfinPublicUrl: z.string().url().nullable().optional(),
   jellyfinApiKey: z.string().min(1).nullable().optional(),
   lidarrUrl: z.string().url().nullable().optional(),
   lidarrApiKey: z.string().min(1).nullable().optional(),
@@ -84,6 +85,9 @@ export async function PUT(req: NextRequest) {
     }
     if (Object.prototype.hasOwnProperty.call(payload, "jellyfinUrl")) {
       updateInput.jellyfinUrl = payload.jellyfinUrl;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, "jellyfinPublicUrl")) {
+      updateInput.jellyfinPublicUrl = payload.jellyfinPublicUrl;
     }
     if (
       Object.prototype.hasOwnProperty.call(payload, "jellyfinApiKey") &&

@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
+import { getRuntimeConfig } from "@/lib/settings/store";
 import { jsonError, jsonOk } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
 import {
@@ -73,7 +74,8 @@ export async function GET(req: NextRequest) {
     return jsonOk({
       requests: page,
       nextCursor,
-      hasMore
+      hasMore,
+      jellyfinPublicUrl: (await getRuntimeConfig()).jellyfinPublicUrl
     });
   } catch (error) {
     const status = (error as { status?: number }).status ?? 500;

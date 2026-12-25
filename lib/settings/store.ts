@@ -7,6 +7,8 @@ import { ensureAppConfig } from "@/lib/runtime/app-config";
 export type RuntimeConfig = {
   appUrl: string;
   jellyfinUrl: string | null;
+  // Where links to Jellyfin point (reachable from outside home); null means no links
+  jellyfinPublicUrl: string | null;
   jellyfinApiKey: string | null;
   lidarrUrl: string | null;
   lidarrApiKey: string | null;
@@ -28,6 +30,7 @@ export type RuntimeConfig = {
 const defaultRuntimeConfig: RuntimeConfig = {
   appUrl: env.appUrl?.trim() || "http://localhost:3000",
   jellyfinUrl: env.jellyfinUrl ?? null,
+  jellyfinPublicUrl: null,
   jellyfinApiKey: env.jellyfinApiKey ?? null,
   lidarrUrl: env.lidarrUrl ?? null,
   lidarrApiKey: env.lidarrApiKey ?? null,
@@ -62,6 +65,7 @@ const fromAppConfig = async (config: AppConfig): Promise<RuntimeConfig> => {
   return {
     appUrl: config.appUrl?.trim() || env.appUrl?.trim() || "http://localhost:3000",
     jellyfinUrl: config.jellyfinUrl,
+    jellyfinPublicUrl: config.jellyfinPublicUrl,
     jellyfinApiKey,
     lidarrUrl: config.lidarrUrl,
     lidarrApiKey,
@@ -88,6 +92,7 @@ const loadRuntimeConfig = async (): Promise<RuntimeConfig> => {
   return {
     appUrl: base.appUrl,
     jellyfinUrl: env.jellyfinUrl ?? base.jellyfinUrl,
+    jellyfinPublicUrl: base.jellyfinPublicUrl,
     jellyfinApiKey: env.jellyfinApiKey ?? base.jellyfinApiKey,
     lidarrUrl: env.lidarrUrl ?? base.lidarrUrl,
     lidarrApiKey: env.lidarrApiKey ?? base.lidarrApiKey,
@@ -126,6 +131,7 @@ export const getRuntimeConfig = (): Promise<RuntimeConfig> => {
 export type UpdateConfigInput = {
   appUrl?: string | null;
   jellyfinUrl?: string | null;
+  jellyfinPublicUrl?: string | null;
   jellyfinApiKey?: string | null;
   lidarrUrl?: string | null;
   lidarrApiKey?: string | null;
@@ -154,6 +160,9 @@ export const updateConfig = async (input: UpdateConfigInput): Promise<RuntimeCon
   }
   if (Object.prototype.hasOwnProperty.call(input, "jellyfinUrl")) {
     updateData.jellyfinUrl = input.jellyfinUrl;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "jellyfinPublicUrl")) {
+    updateData.jellyfinPublicUrl = input.jellyfinPublicUrl;
   }
   if (Object.prototype.hasOwnProperty.call(input, "jellyfinApiKey")) {
     updateData.jellyfinApiKeyEncrypted = input.jellyfinApiKey
