@@ -2104,7 +2104,7 @@ export class LidarrClient {
     return finish(await build(this.mergeArtistResults(popular.artists, lookupArtists), popular.albums));
   }
 
-  private async getAllArtists(): Promise<LidarrArtist[]> {
+  async getAllArtists(): Promise<LidarrArtist[]> {
     const result = await this.fromCache(
       "artists",
       LidarrClient.libraryCacheTtlMs,
