@@ -7,6 +7,8 @@ const contentSecurityPolicy = [
   "frame-ancestors 'none'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
+  // 30-second previews on the album page play straight from Deezer
+  "media-src 'self' https://*.dzcdn.net",
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "connect-src 'self'",

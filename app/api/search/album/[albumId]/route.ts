@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/session";
 import { jsonError, jsonOk } from "@/lib/http";
 import { withOptimizedImageUrls } from "@/lib/images";
 import { LidarrClient } from "@/lib/lidarr/client";
+import { getDeezerPreviews, previewKey } from "@/lib/metadata/deezer-discovery";
 import { enforceSearchRateLimit } from "@/lib/search/rate-limit";
 import { getRuntimeConfig } from "@/lib/settings/store";
 
@@ -33,7 +34,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ albu
       return jsonError("Album not found", 404);
     }
 
-    const tracks = await lidarr.getAlbumTracks(albumId, artistName);
+    // Deezer's clips are a bonus: if it fails, the album still shows, just without play buttons
+    const [lidarrTracks, previews] = await Promise.all([
+      lidarr.getAlbumTracks(albumId, artistName),
+      getDeezerPreviews(album.artistName ?? artistName ?? "", album.title).catch(() => new Map<string, string>())
+    ]);
+    const tracks = lidarrTracks.map((track) => {
+      const previewUrl = previews.get(previewKey(track.title));
+      return previewUrl ? { ...track, previewUrl } : track;
+    });
 
     const existingAlbum = await lidarr.getExistingAlbumByForeignId(albumId);
     const fileCounts = existingAlbum && lidarr.albumNeedsFileCountFallback(existingAlbum)
