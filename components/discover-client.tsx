@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { PhoneHome, type FreshShelfItem } from "@/components/discover/phone-home";
+import { SimilarArtists } from "@/components/discover/similar-artists";
 import { type Album, ReleaseCard } from "@/components/discover/release-card";
 import { CoverImage } from "@/components/ui/cover-image";
 import { IconCheck, IconChevronDown, IconSearch } from "@/components/ui/icons";
@@ -1074,6 +1075,8 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
           <DiscoverHomeSection homeData={homeData} discoverStateHref={discoverStateHref} />
         </div>
       ) : null}
+
+      {!isSearchActive ? <SimilarArtists from={discoverStateHref} /> : null}
 
       {isSearchActive ? (
         <section className="space-y-3">
