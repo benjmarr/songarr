@@ -709,6 +709,12 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
     }
   }, [buildDiscoverStateHref, filter, sort, toast, writeDiscoverHistory]);
 
+  // The URL sync below must re-run only when the URL changes, not whenever this function is recreated
+  const fetchDiscoveryRef = useRef(fetchDiscovery);
+  useEffect(() => {
+    fetchDiscoveryRef.current = fetchDiscovery;
+  }, [fetchDiscovery]);
+
   // Syncs URL search params (an external system) into local state on navigation; the setState calls
   // here are the documented "sync to React" exception, not cascading renders.
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -756,6 +762,10 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
     setSubmittedQuery("");
     setResults(emptyResults);
     setIsHistoryReady(true);
+    // A link such as /discover?q=garbage asks for that search; its results are then saved in history, so it runs once
+    if (currentQuery.length >= 2) {
+      void fetchDiscoveryRef.current(currentQuery, true, { filter: nextFilter, sort: nextSort });
+    }
   }, [buildDiscoverStateHref, filter, searchParams, sort]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
