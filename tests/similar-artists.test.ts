@@ -85,6 +85,27 @@ describe("streamSimilarArtists", () => {
     expect(lidarr.searchArtists).toHaveBeenCalledWith("Garbage");
   });
 
+  it("remembers for a day that Lidarr couldn't find an artist, so the card goes straight to search", async () => {
+    const lidarr = { getAllArtists: async () => [], searchArtists: vi.fn(async () => []) };
+    await streamSimilarArtists("u1", lidarr, send);
+    expect(writeJsonCache).toHaveBeenCalledWith("discover:artist-id", "garbage", "", 24 * 60 * 60_000);
+
+    lines.length = 0;
+    lidarr.searchArtists.mockClear();
+    await streamSimilarArtists("u1", lidarr, send);
+    expect((lines[0] as { artists: unknown[] }).artists).toEqual([
+      { name: "Radiohead", image: "/api/image?src=r.jpg", foreignArtistId: null },
+      { name: "Garbage", foreignArtistId: null }
+    ]);
+    expect(lidarr.searchArtists).not.toHaveBeenCalled();
+  });
+
+  it("doesn't remember a lookup that failed because Lidarr was unreachable", async () => {
+    const lidarr = { getAllArtists: async () => [], searchArtists: vi.fn(async () => { throw new Error("down"); }) };
+    await streamSimilarArtists("u1", lidarr, send);
+    expect(writeJsonCache).not.toHaveBeenCalledWith("discover:artist-id", expect.anything(), expect.anything(), expect.anything());
+  });
+
   it("keeps going when one lookup fails", async () => {
     const lidarr = {
       getAllArtists: async () => [],

@@ -81,17 +81,24 @@ export const streamSimilarArtists = async (
   const artists = await Promise.all(
     picks.map(async (pick, index) => {
       const image = await buildSignedImageUrl(pick.picture);
-      return { name: pick.name, ...(image ? { image } : {}), ...(known[index] ? { foreignArtistId: known[index] } : {}) };
+      // "" means Lidarr couldn't find it recently: send null so the card searches instead
+      const id = known[index];
+      return { name: pick.name, ...(image ? { image } : {}), ...(id !== undefined ? { foreignArtistId: id || null } : {}) };
     })
   );
   await send({ title, artists });
 
   await Promise.all(
     picks.map(async (pick, index) => {
-      if (known[index]) return;
-      const foreignArtistId = await findArtistId(lidarr, pick.name).catch(() => null);
-      if (foreignArtistId) await writeJsonCache(ARTIST_ID_CACHE, normalizeReleaseText(pick.name), foreignArtistId, 7 * DAY_MS);
-      await send({ name: pick.name, foreignArtistId });
+      if (known[index] !== undefined) return;
+      try {
+        const foreignArtistId = await findArtistId(lidarr, pick.name);
+        // Found: a week. Not found: a day, so the home page doesn't ask again on every visit
+        await writeJsonCache(ARTIST_ID_CACHE, normalizeReleaseText(pick.name), foreignArtistId ?? "", foreignArtistId ? 7 * DAY_MS : DAY_MS);
+        await send({ name: pick.name, foreignArtistId });
+      } catch {
+        await send({ name: pick.name, foreignArtistId: null }); // Lidarr unreachable: not remembered, tried again next visit
+      }
     })
   );
 };
