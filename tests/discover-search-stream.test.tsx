@@ -49,7 +49,9 @@ describe("Discover search streaming", () => {
   it("ignores late stages of a search that a newer search replaced", async () => {
     const first = controlledStream();
     const second = controlledStream();
-    const fetchMock = vi.fn().mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response);
+    const searches = [first.response, second.response];
+    // The home page's Similar artists row fetches too; it isn't part of this test
+    const fetchMock = vi.fn(async (url: string) => (String(url).includes("/api/discover/similar") ? { ok: false, body: null } : searches.shift()));
     vi.stubGlobal("fetch", fetchMock);
 
     const { DiscoverClient } = await import("@/components/discover-client");
