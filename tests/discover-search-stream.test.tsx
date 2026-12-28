@@ -35,7 +35,7 @@ const controlledStream = () => {
   return { response: { ok: true, body }, send: (name: string) => controller.enqueue(line(name)), end: () => controller.close() };
 };
 
-const homeData = { freshPickCount: 0, queuedRequestCount: 0, readyToPlayCount: 0, freshThisWeek: [], libraryStatus: "connected" as const };
+const homeData = { freshPickCount: 0, queuedRequestCount: 0, readyToPlayCount: 0, freshThisWeek: [], newFromLibrary: [], libraryStatus: "connected" as const };
 
 const search = async (term: string) => {
   const box = screen.getAllByPlaceholderText(/Search artists/)[0];

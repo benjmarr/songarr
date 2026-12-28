@@ -44,33 +44,38 @@ export function PhoneHome({ onTheWay, fresh }: Props) {
         </section>
       ) : null}
 
-      {fresh.length ? (
-        <section aria-labelledby="phone-home-fresh" className="space-y-3">
-          <h2 id="phone-home-fresh" className="text-sm font-semibold text-text">New in the library</h2>
-          <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
-            {fresh.map((item) => {
-              const body = (
-                <>
-                  <CoverImage
-                    alt={item.title}
-                    src={item.image}
-                    sizes="112px"
-                    className="relative h-28 w-28 overflow-hidden rounded-xl border border-[var(--edge)] bg-panel-2"
-                    imageClassName="object-cover"
-                  />
-                  <span className="mt-1.5 block truncate text-xs font-semibold text-text">{item.title}</span>
-                  <span className="block truncate text-[11px] text-muted">{item.artistName}</span>
-                </>
-              );
-              return item.href ? (
-                <Link key={item.key} href={item.href} className="w-28 shrink-0 snap-start">{body}</Link>
-              ) : (
-                <div key={item.key} className="w-28 shrink-0 snap-start">{body}</div>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
+      {fresh.length ? <ReleaseShelf id="phone-home-fresh" title="New in the library" items={fresh} /> : null}
     </div>
+  );
+}
+
+// A row of covers that scrolls sideways
+export function ReleaseShelf({ id, title, items }: { id: string; title: string; items: FreshShelfItem[] }) {
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <h2 id={id} className="text-sm font-semibold text-text md:text-base">{title}</h2>
+      <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
+        {items.map((item) => {
+          const body = (
+            <>
+              <CoverImage
+                alt={item.title}
+                src={item.image}
+                sizes="112px"
+                className="relative h-28 w-28 overflow-hidden rounded-xl border border-[var(--edge)] bg-panel-2"
+                imageClassName="object-cover"
+              />
+              <span className="mt-1.5 block truncate text-xs font-semibold text-text">{item.title}</span>
+              <span className="block truncate text-[11px] text-muted">{item.artistName}</span>
+            </>
+          );
+          return item.href ? (
+            <Link key={item.key} href={item.href} className="w-28 shrink-0 snap-start">{body}</Link>
+          ) : (
+            <div key={item.key} className="w-28 shrink-0 snap-start">{body}</div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

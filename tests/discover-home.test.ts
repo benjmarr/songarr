@@ -171,3 +171,27 @@ describe("getDiscoverHomeData", () => {
     ]);
   });
 });
+
+describe("pickNewFromLibrary", () => {
+  const now = Date.parse("2026-12-29T12:00:00Z");
+  const daysAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+  const album = (id: number, releaseDate?: string) => ({ id, title: `Album ${id}`, releaseDate });
+
+  it("keeps recent releases that aren't downloaded, newest first", async () => {
+    const { pickNewFromLibrary } = await import("@/lib/discover/home");
+    const albums = [album(1, daysAgo(10)), album(2, daysAgo(3)), album(3, daysAgo(59))];
+    expect(pickNewFromLibrary(albums, () => false, now).map((a) => a.id)).toEqual([2, 1, 3]);
+  });
+
+  it("drops old, future, undated and already-downloaded albums", async () => {
+    const { pickNewFromLibrary } = await import("@/lib/discover/home");
+    const albums = [album(1, daysAgo(61)), album(2, daysAgo(-1)), album(3), album(4, daysAgo(5)), album(5, "not a date")];
+    expect(pickNewFromLibrary(albums, (a) => a.id === 4, now)).toEqual([]);
+  });
+
+  it("keeps at most 10", async () => {
+    const { pickNewFromLibrary } = await import("@/lib/discover/home");
+    const albums = Array.from({ length: 14 }, (_, i) => album(i, daysAgo(i + 1)));
+    expect(pickNewFromLibrary(albums, () => false, now)).toHaveLength(10);
+  });
+});

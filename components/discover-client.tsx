@@ -5,7 +5,7 @@ import { FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { PhoneHome, type FreshShelfItem } from "@/components/discover/phone-home";
+import { PhoneHome, ReleaseShelf, type FreshShelfItem } from "@/components/discover/phone-home";
 import { SimilarArtists } from "@/components/discover/similar-artists";
 import { type Album, ReleaseCard } from "@/components/discover/release-card";
 import { CoverImage } from "@/components/ui/cover-image";
@@ -998,7 +998,7 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
     { label: "ready to play", value: homeData.readyToPlayCount }
   ];
 
-  const phoneFreshShelf: FreshShelfItem[] = homeData.freshThisWeek.map((release) => ({
+  const toShelfItem = (release: DiscoverHomeRelease): FreshShelfItem => ({
     key: String(release.id),
     title: release.title,
     artistName: release.artistName,
@@ -1009,7 +1009,9 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
       from: discoverStateHref
     }),
     image: chooseAlbumImage(release.images)
-  }));
+  });
+  const phoneFreshShelf = homeData.freshThisWeek.map(toShelfItem);
+  const newFromLibraryShelf = homeData.newFromLibrary.map(toShelfItem);
 
   return (
     <div className="page-enter space-y-8 sm:space-y-10">
@@ -1074,6 +1076,10 @@ export function DiscoverClient({ homeData, onTheWay }: DiscoverClientProps) {
         <div className="hidden md:block">
           <DiscoverHomeSection homeData={homeData} discoverStateHref={discoverStateHref} />
         </div>
+      ) : null}
+
+      {!isSearchActive && newFromLibraryShelf.length ? (
+        <ReleaseShelf id="new-from-library" title="New from artists you have" items={newFromLibraryShelf} />
       ) : null}
 
       {!isSearchActive ? <SimilarArtists from={discoverStateHref} /> : null}
