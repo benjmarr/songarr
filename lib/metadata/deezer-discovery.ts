@@ -60,7 +60,7 @@ export const getDeezerPreviews = async (
   fetchJson: FetchJson = defaultFetchJson
 ): Promise<Map<string, string>> => {
   const previews = new Map<string, string>();
-  const query = encodeURIComponent(`artist:"${artistName}" album:"${albumTitle}"`);
+  const query = encodeURIComponent(`${artistName} ${albumTitle}`);
   const albums = await fetchJson<DeezerList<DeezerAlbum>>(`${API}/search/album?limit=5&q=${query}`);
   const album = albums?.data?.find(
     (candidate) => candidate.id && isSameRelease({ artistName: candidate.artist?.name, title: candidate.title }, { artistName, albumTitle: cleanReleaseTitle(albumTitle) })
@@ -68,7 +68,12 @@ export const getDeezerPreviews = async (
   if (!album) return previews;
   const tracks = await fetchJson<DeezerList<DeezerTrack>>(`${API}/album/${album.id}/tracks?limit=100`);
   for (const track of tracks?.data ?? []) {
-    if (track.title && track.preview && !previews.has(previewKey(track.title))) previews.set(previewKey(track.title), track.preview);
+    if (!track.title || !track.preview) continue;
+    // Deezer sometimes joins an intro to the song after it: "Going Down/ Love In An Elevator"
+    for (const title of [track.title, ...track.title.split("/")]) {
+      const key = previewKey(title);
+      if (key && !previews.has(key)) previews.set(key, track.preview);
+    }
   }
   return previews;
 };

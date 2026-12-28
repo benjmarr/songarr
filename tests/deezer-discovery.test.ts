@@ -64,6 +64,18 @@ describe("getDeezerPreviews", () => {
     const previews = await getDeezerPreviews("Aerosmith", "Pump", fetchJson);
     expect(previews.get("love in an elevator")).toBe("https://cdnt-preview.dzcdn.net/a.mp3");
     expect(previews.size).toBe(1);
+    // Deezer's artist:"…" album:"…" search syntax finds nothing for albums; a plain search does
+    expect(fetchJson.mock.calls[0][0]).toBe("https://api.deezer.com/search/album?limit=5&q=Aerosmith%20Pump");
+  });
+
+  it("matches a song Deezer joined to its intro, like \"Going Down/ Love In An Elevator\"", async () => {
+    const fetchJson = fake({
+      "search/album": { data: [{ id: 7, title: "Pump", artist: { name: "Aerosmith" } }] },
+      "album/7/tracks": { data: [{ title: "Going Down/ Love In An Elevator", preview: "https://x/l.mp3" }] }
+    });
+    const previews = await getDeezerPreviews("Aerosmith", "Pump", fetchJson);
+    expect(previews.get("love in an elevator")).toBe("https://x/l.mp3");
+    expect(previews.get("going down")).toBe("https://x/l.mp3");
   });
 
   it("gives no clips when Deezer's album isn't the same release", async () => {
