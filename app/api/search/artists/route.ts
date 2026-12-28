@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireUser } from "@/lib/auth/session";
 import { jsonError, jsonOk } from "@/lib/http";
+import { ndjsonResponse } from "@/lib/http/ndjson-response";
 import { withOptimizedImageUrlsForMany } from "@/lib/images";
 import { LidarrClient, type LidarrDiscoverSearchResult } from "@/lib/lidarr/client";
 import { withLibraryStatus } from "@/lib/lidarr/library-status";
@@ -50,42 +51,11 @@ export async function GET(req: NextRequest) {
     }
 
     const lidarr = new LidarrClient(config.lidarrUrl, config.lidarrApiKey);
-    const encoder = new TextEncoder();
     // One line of JSON per stage: saved or Lidarr's artists first, then releases, then Deezer's picks
-    let open = true;
-    // One line of JSON per stage: saved or Lidarr's artists first, then releases, then Deezer's picks
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const write = (line: unknown) => {
-          if (!open) return;
-          try {
-            controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
-          } catch {
-            open = false;
-          }
-        };
-        // Not awaited: the stream starts flowing now, and the refresh still finishes and saves if the browser leaves
-        void lidarr
-          .streamDiscover(query, config.lidarrMetadataProfileId, async (results) => write(await withRequestStatus(lidarr, results)))
-          .catch((error) => write({ error: toUserFacingError(error) }))
-          .finally(() => {
-            if (!open) return;
-            open = false;
-            controller.close();
-          });
-      },
-      cancel() {
-        open = false; // a newer search replaced this one
-      }
-    });
-
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "application/x-ndjson; charset=utf-8",
-        "Cache-Control": "no-store",
-        "X-Accel-Buffering": "no"
-      }
-    });
+    return ndjsonResponse(
+      (send) => lidarr.streamDiscover(query, config.lidarrMetadataProfileId, async (results) => send(await withRequestStatus(lidarr, results))),
+      (error) => ({ error: toUserFacingError(error) })
+    );
   } catch (error) {
     const status = (error as { status?: number }).status ?? 500;
     return jsonError(toUserFacingError(error), status);

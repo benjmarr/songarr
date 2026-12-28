@@ -14,6 +14,8 @@ export const QUEUED_REQUEST_STATUSES: RequestStatus[] = [
 
 const FRESH_PICKS_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const FRESH_THIS_WEEK_LIMIT = 10;
+const NEW_RELEASE_WINDOW_MS = 60 * 24 * 60 * 60 * 1000;
+const NEW_RELEASE_LIMIT = 10;
 
 export type DiscoverHomeRelease = {
   id: number;
@@ -53,12 +55,13 @@ export type DiscoverHomeData = {
   queuedRequestCount: number;
   readyToPlayCount: number;
   freshThisWeek: DiscoverHomeRelease[];
+  newFromLibrary: DiscoverHomeRelease[];
   libraryStatus: "connected" | "not_configured" | "unavailable";
 };
 
 type DiscoverLibrarySummary = Pick<
   DiscoverHomeData,
-  "freshPickCount" | "readyToPlayCount" | "freshThisWeek" | "libraryStatus"
+  "freshPickCount" | "readyToPlayCount" | "freshThisWeek" | "newFromLibrary" | "libraryStatus"
 >;
 
 type FreshPickEntry = {
@@ -91,6 +94,7 @@ const emptyDiscoverHomeData: DiscoverHomeData = {
   queuedRequestCount: 0,
   readyToPlayCount: 0,
   freshThisWeek: [],
+  newFromLibrary: [],
   libraryStatus: "not_configured"
 };
 
@@ -184,6 +188,19 @@ const getFreshPickEntries = (
   return Array.from(latestImportsByAlbumId.values()).sort(compareByImportedDesc);
 };
 
+// Released in the last 60 days, not downloaded yet: Lidarr knows these because new artists don't auto-grab new albums
+export const pickNewFromLibrary = <T extends { releaseDate?: string }>(
+  albums: T[],
+  isAvailable: (album: T) => boolean,
+  now = Date.now()
+): T[] =>
+  albums
+    .map((album) => ({ album, released: parseTimestamp(album.releaseDate) }))
+    .filter(({ album, released }) => released !== null && released <= now && released >= now - NEW_RELEASE_WINDOW_MS && !isAvailable(album))
+    .sort((left, right) => (right.released ?? 0) - (left.released ?? 0))
+    .slice(0, NEW_RELEASE_LIMIT)
+    .map(({ album }) => album);
+
 const getQueuedRequestCount = async (): Promise<number> => prisma.request.count({
   where: {
     status: {
@@ -205,6 +222,7 @@ const getLibrarySummary = async (lidarr: LidarrClient): Promise<DiscoverLibraryS
       freshPickCount: 0,
       readyToPlayCount: 0,
       freshThisWeek: [],
+      newFromLibrary: [],
       libraryStatus: "connected"
     };
   }
@@ -225,6 +243,8 @@ const getLibrarySummary = async (lidarr: LidarrClient): Promise<DiscoverLibraryS
   );
 
   const freshThisWeek = freshPicks.slice(0, FRESH_THIS_WEEK_LIMIT);
+  const availableIds = new Set(availableAlbums.map((album) => album.id));
+  const newFromLibrary = pickNewFromLibrary(libraryAlbums, (album) => availableIds.has(album.id));
 
   return {
     freshPickCount: freshPicks.length,
@@ -232,6 +252,7 @@ const getLibrarySummary = async (lidarr: LidarrClient): Promise<DiscoverLibraryS
     freshThisWeek: await withOptimizedImageUrlsForMany(
       freshThisWeek.map(({ album, importedAt }) => toHomeRelease(album, importedAt))
     ),
+    newFromLibrary: await withOptimizedImageUrlsForMany(newFromLibrary.map((album) => toHomeRelease(album))),
     libraryStatus: "connected"
   };
 };

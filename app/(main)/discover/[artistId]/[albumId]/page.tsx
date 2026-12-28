@@ -9,6 +9,7 @@ import { IconAlbum, IconDownload } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast-provider";
 import { pickPreferredImageUrl, type ImageAsset } from "@/lib/image-selection";
 import { getSafeReturnPath } from "@/lib/navigation/return-path";
+import { PreviewButton } from "@/components/discover/preview-button";
 
 type AlbumDetails = {
   title: string;
@@ -31,6 +32,7 @@ type Track = {
   foreignArtistId?: string;
   duration?: number;
   trackNumber?: number;
+  previewUrl?: string;
 };
 
 type AlbumData = {
@@ -355,6 +357,7 @@ function AlbumDetailContent({ artistId, albumId }: AlbumDetailContentProps) {
               <li key={track.foreignSongId ?? index} className="flex min-h-11 items-center gap-3 py-2 text-sm">
                 <span className="w-6 shrink-0 text-right tabular-nums text-muted">{(track.trackNumber ?? 0) || index + 1}</span>
                 <span className="min-w-0 flex-1 truncate text-text">{track.title}</span>
+                {track.previewUrl ? <PreviewButton src={track.previewUrl} title={track.title} /> : null}
                 <span className="shrink-0 tabular-nums text-xs text-muted">{formatDuration(track.duration)}</span>
               </li>
             ))}
@@ -377,7 +380,12 @@ function AlbumDetailContent({ artistId, albumId }: AlbumDetailContentProps) {
                     <td className="px-4 py-3 text-muted">
                       {(track.trackNumber ?? 0) || index + 1}
                     </td>
-                    <td className="px-4 py-3 text-text">{track.title}</td>
+                    <td className="px-4 py-1.5 text-text">
+                      <span className="flex items-center gap-2">
+                        {track.title}
+                        {track.previewUrl ? <PreviewButton src={track.previewUrl} title={track.title} /> : null}
+                      </span>
+                    </td>
                     <td className="px-4 py-3 text-right text-muted">
                       {formatDuration(track.duration)}
                     </td>

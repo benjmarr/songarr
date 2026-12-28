@@ -35,7 +35,7 @@ const controlledStream = () => {
   return { response: { ok: true, body }, send: (name: string) => controller.enqueue(line(name)), end: () => controller.close() };
 };
 
-const homeData = { freshPickCount: 0, queuedRequestCount: 0, readyToPlayCount: 0, freshThisWeek: [], libraryStatus: "connected" as const };
+const homeData = { freshPickCount: 0, queuedRequestCount: 0, readyToPlayCount: 0, freshThisWeek: [], newFromLibrary: [], libraryStatus: "connected" as const };
 
 const search = async (term: string) => {
   const box = screen.getAllByPlaceholderText(/Search artists/)[0];
@@ -49,7 +49,9 @@ describe("Discover search streaming", () => {
   it("ignores late stages of a search that a newer search replaced", async () => {
     const first = controlledStream();
     const second = controlledStream();
-    const fetchMock = vi.fn().mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response);
+    const searches = [first.response, second.response];
+    // The home page's Similar artists row fetches too; it isn't part of this test
+    const fetchMock = vi.fn(async (url: string) => (String(url).includes("/api/discover/similar") ? { ok: false, body: null } : searches.shift()));
     vi.stubGlobal("fetch", fetchMock);
 
     const { DiscoverClient } = await import("@/components/discover-client");
