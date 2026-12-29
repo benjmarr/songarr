@@ -81,7 +81,7 @@ The People page is also where per-person request limits live.
   - "Try again" creates nothing, so it doesn't count.
 - **Enforcement:**
   - `createAlbumRequest` and `createArtistRequest` check the count only when a new request would be created. Asking again for something already requested still returns the existing request, even at the limit. *(Builder's call.)*
-  - Over the limit, they refuse with 429: "You've reached your limit of N requests this week. Your next one is free <weekday>." The weekday is when the oldest counted request turns 7 days old, written in the server's time zone (the container's `TZ`). *(Builder's call: good enough for one household.)*
+  - Over the limit, they refuse with 429: "You've reached your limit of N requests this week. Your next one is free in <time>." The time is until the oldest counted request turns 7 days old, written relatively: "in 3 hours", "in 2 days". *(Builder's call: relative, because the server runs on UTC and a weekday could be a day off for the person.)*
   - `shortcut: two requests sent at the same instant can both pass at N-1, so one person can go 1 over; fine for a handful of users`
 - **What people see:**
   - Their Requests page shows "X of N requests this week" when they have a limit.
@@ -124,7 +124,7 @@ The People page is also where per-person request limits live.
   - admins on default are unlimited;
   - rejected requests don't count;
   - a request older than 7 days frees a slot;
-  - the refusal message names the right weekday.
+  - the refusal message gives the right time until the next free request.
 - `/api/people`: admin only.
 
 ## Left to the builder
