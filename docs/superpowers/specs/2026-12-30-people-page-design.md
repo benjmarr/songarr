@@ -80,8 +80,8 @@ The People page is also where per-person request limits live.
   - A duplicate that returns an existing request creates nothing, so it doesn't count.
   - "Try again" creates nothing, so it doesn't count.
 - **Enforcement:**
-  - `createAlbumRequest` and `createArtistRequest` check the count before creating.
-  - Over the limit, they refuse with 429: "You've reached your limit of N requests this week. Your next one is free <weekday>." The weekday is when the oldest counted request turns 7 days old.
+  - `createAlbumRequest` and `createArtistRequest` check the count only when a new request would be created. Asking again for something already requested still returns the existing request, even at the limit. *(Builder's call.)*
+  - Over the limit, they refuse with 429: "You've reached your limit of N requests this week. Your next one is free <weekday>." The weekday is when the oldest counted request turns 7 days old, written in the server's time zone (the container's `TZ`). *(Builder's call: good enough for one household.)*
   - `shortcut: two requests sent at the same instant can both pass at N-1, so one person can go 1 over; fine for a handful of users`
 - **What people see:**
   - Their Requests page shows "X of N requests this week" when they have a limit.
