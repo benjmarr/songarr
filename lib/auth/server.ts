@@ -25,7 +25,7 @@ export const getCurrentUser = async (): Promise<User | null> => {
     }
   });
 
-  return session?.user ?? null;
+  return session?.user && !session.user.blockedAt ? session.user : null;
 };
 
 export const requireCurrentUser = async (): Promise<User> => {

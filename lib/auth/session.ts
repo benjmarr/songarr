@@ -95,7 +95,7 @@ export const getAuthenticatedUser = async (req: NextRequest): Promise<User | nul
     }
   });
 
-  return session?.user ?? null;
+  return session?.user && !session.user.blockedAt ? session.user : null;
 };
 
 export const requireUser = async (req: NextRequest): Promise<User> => {

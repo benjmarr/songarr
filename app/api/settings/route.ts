@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/session";
+import { isSetupAdmin } from "@/lib/auth/setup-admin";
 import { jsonError, jsonOk } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
 import { JellyfinClient } from "@/lib/jellyfin/client";
@@ -30,6 +31,7 @@ const settingsSchema = z.object({
   smtpFrom: z.string().email().nullable().optional(),
   timeLimitMinHours: z.number().int().min(1).optional(),
   timeLimitMaxDays: z.number().int().min(1).optional(),
+  defaultRequestLimit: z.number().int().min(1).max(10_000, "Use 10,000 or fewer").optional(),
   testJellyfin: z.boolean().optional(),
   testLidarr: z.boolean().optional(),
   testEmail: z.boolean().optional()
@@ -38,20 +40,7 @@ const settingsSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const actor = await requireAdmin(req);
-    const [self, bootstrapAdmin] = await Promise.all([
-      prisma.user.findUnique({
-        where: { id: actor.id },
-        select: { id: true, passwordHash: true }
-      }),
-      prisma.user.findFirst({
-        where: { role: "ADMIN" },
-        orderBy: { createdAt: "asc" },
-        select: { id: true }
-      })
-    ]);
-
-    const canManagePassword =
-      Boolean(self?.passwordHash) && Boolean(bootstrapAdmin?.id === actor.id);
+    const canManagePassword = await isSetupAdmin(actor.id);
 
     const config = await getRuntimeConfig();
 
@@ -124,7 +113,7 @@ export async function PUT(req: NextRequest) {
       updateInput.lidarrApiKey = payload.lidarrApiKey;
     }
 
-    for (const key of ["smtpHost", "smtpPort", "smtpUsername", "smtpFrom", "timeLimitMinHours", "timeLimitMaxDays"] as const) {
+    for (const key of ["smtpHost", "smtpPort", "smtpUsername", "smtpFrom", "timeLimitMinHours", "timeLimitMaxDays", "defaultRequestLimit"] as const) {
       if (Object.prototype.hasOwnProperty.call(payload, key)) {
         Object.assign(updateInput, { [key]: payload[key] });
       }

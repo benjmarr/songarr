@@ -40,8 +40,11 @@ const ensureUniqueUsername = async (preferredUsername: string, excludeUserId?: s
 const upsertJellyfinUser = async (input: { userId: string; username: string }) => {
   const existing = await prisma.user.findUnique({
     where: { jellyfinUserId: input.userId },
-    select: { id: true, username: true, role: true }
+    select: { id: true, username: true, role: true, blockedAt: true }
   });
+
+  // Untouched, so "Last sign-in" doesn't move; the caller refuses it
+  if (existing?.blockedAt) return existing;
 
   const username = await ensureUniqueUsername(input.username, existing?.id);
 
@@ -113,6 +116,8 @@ export async function POST(req: NextRequest) {
         username: authResult.username
       });
 
+      if (user.blockedAt) return jsonError("Your account has been blocked", 403);
+
       const session = await createSession(user.id);
       const response = NextResponse.json({
         user: {
@@ -139,6 +144,8 @@ export async function POST(req: NextRequest) {
     if (!user?.passwordHash || !valid) {
       return jsonError("Invalid username or password", 401);
     }
+
+    if (user.blockedAt) return jsonError("Your account has been blocked", 403);
 
     await prisma.user.update({
       where: { id: user.id },

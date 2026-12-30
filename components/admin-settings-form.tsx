@@ -26,6 +26,7 @@ type SettingsPayload = {
   smtpFrom: string | null;
   timeLimitMinHours: number;
   timeLimitMaxDays: number;
+  defaultRequestLimit: number;
 };
 
 type PasswordPayload = {
@@ -53,7 +54,8 @@ const defaultState: SettingsPayload = {
   smtpPassword: "",
   smtpFrom: "",
   timeLimitMinHours: 6,
-  timeLimitMaxDays: 30
+  timeLimitMaxDays: 30,
+  defaultRequestLimit: 15
 };
 
 type Service = "jellyfin" | "lidarr";
@@ -173,7 +175,8 @@ export function AdminSettingsForm() {
     smtpPassword: state.smtpPassword?.trim() ? state.smtpPassword.trim() : null,
     smtpFrom: state.smtpFrom?.trim() ? state.smtpFrom.trim() : null,
     timeLimitMinHours: state.timeLimitMinHours,
-    timeLimitMaxDays: state.timeLimitMaxDays
+    timeLimitMaxDays: state.timeLimitMaxDays,
+    defaultRequestLimit: state.defaultRequestLimit
   });
 
   const sendUpdate = async (extra?: { testJellyfin?: boolean; testLidarr?: boolean; testEmail?: boolean }) => {
@@ -627,6 +630,21 @@ export function AdminSettingsForm() {
                 />
               </label>
             </div>
+          </section>
+
+          <section className="space-y-4 rounded-2xl border border-[var(--edge)] bg-panel-2/30 p-5">
+            <h2 className="section-heading leading-none">Requests</h2>
+            <label className="block text-sm" htmlFor="default-request-limit">
+              <span className="mb-2 block text-muted">Requests per person per week</span>
+              <input
+                id="default-request-limit"
+                type="number"
+                min={1}
+                value={state.defaultRequestLimit}
+                onChange={(event) => setState((prev) => ({ ...prev, defaultRequestLimit: Number(event.target.value) }))}
+                className="field"
+              />
+            </label>
           </section>
         </div>
 

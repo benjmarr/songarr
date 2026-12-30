@@ -1,6 +1,7 @@
 import { Prisma, RequestStatus, RequestType } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { LidarrClient } from "@/lib/lidarr/client";
+import { assertUnderRequestLimit } from "@/lib/requests/limit";
 import { notifyRequestEvent } from "@/lib/notifications/notify";
 import { getRuntimeConfig } from "@/lib/settings/store";
 import { monitorArtistForRequest, trackAlbumRequests, trackArtistRequests } from "@/lib/requests/tracking";
@@ -374,7 +375,10 @@ export const createArtistRequest = async (input: CreateArtistRequestInput) => {
     const duplicate = await hasDuplicateArtistRequest(tx, input.foreignArtistId);
     if (duplicate) return { duplicate };
 
-    const { requestAutoApprove } = await getRuntimeConfig();
+    const { requestAutoApprove, defaultRequestLimit } = await getRuntimeConfig();
+    // Per person, because the release lock doesn't stop different releases all passing the count at once
+    await lockRelease(tx, `limit:${input.requestedById}`);
+    await assertUnderRequestLimit(tx, input.requestedById, defaultRequestLimit);
     const created = await tx.request.create({
       data: {
         requestType: RequestType.ARTIST,
@@ -425,7 +429,10 @@ export const createAlbumRequest = async (input: CreateAlbumRequestInput) => {
     const duplicate = await hasDuplicateAlbumRequest(tx, input);
     if (duplicate) return { duplicate };
 
-    const { requestAutoApprove } = await getRuntimeConfig();
+    const { requestAutoApprove, defaultRequestLimit } = await getRuntimeConfig();
+    // Per person, because the release lock doesn't stop different releases all passing the count at once
+    await lockRelease(tx, `limit:${input.requestedById}`);
+    await assertUnderRequestLimit(tx, input.requestedById, defaultRequestLimit);
     const created = await tx.request.create({
       data: {
         requestType: RequestType.ALBUM,

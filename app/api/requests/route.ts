@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getRuntimeConfig } from "@/lib/settings/store";
 import { jsonError, jsonOk } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
+import { countedRequestsWhere, effectiveRequestLimit } from "@/lib/requests/limit";
 import {
   createAlbumRequest,
   createArtistRequest,
@@ -71,11 +72,22 @@ export async function GET(req: NextRequest) {
     const page = hasMore ? requests.slice(0, limit) : requests;
     const nextCursor = hasMore ? page[page.length - 1]?.id ?? null : null;
 
+    const config = await getRuntimeConfig();
+    const weeklyLimit = effectiveRequestLimit(user, config.defaultRequestLimit);
+    const usage = {
+      used:
+        weeklyLimit === null
+          ? 0
+          : await prisma.request.count({ where: { requestedById: user.id, ...countedRequestsWhere(new Date()) } }),
+      limit: weeklyLimit
+    };
+
     return jsonOk({
       requests: page,
       nextCursor,
       hasMore,
-      jellyfinPublicUrl: (await getRuntimeConfig()).jellyfinPublicUrl
+      jellyfinPublicUrl: config.jellyfinPublicUrl,
+      usage
     });
   } catch (error) {
     const status = (error as { status?: number }).status ?? 500;

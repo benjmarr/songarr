@@ -47,7 +47,8 @@ export const notifyRequestEvent = async (event: RequestEvent): Promise<void> => 
     const config = await getRuntimeConfig();
     const jellyfin = event.kind === "ready" ? await findJellyfinLink(config, event.artistName, event.albumTitle) : null;
     message = buildNotificationMessage(event, config.appUrl, jellyfin);
-    const user = await prisma.user.findUnique({ where: { id: event.userId }, select: { email: true } });
+    const user = await prisma.user.findUnique({ where: { id: event.userId }, select: { email: true, blockedAt: true } });
+    if (user?.blockedAt) return;
     if (user?.email && isEmailConfigured(config)) {
       try {
         await sendEmail(config, { to: user.email, subject: message.subject, text: message.text, html: message.html });

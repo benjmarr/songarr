@@ -125,6 +125,22 @@ describe("AdminSettingsForm email and time limits", () => {
     });
   });
 
+  it("shows the default request limit and submits it", async () => {
+    const fetchMock = mockServer({ jellyfin: json({ ok: true }), lidarr: json({ ok: true }) }, { defaultRequestLimit: 15 });
+    const { AdminSettingsForm } = await import("../components/admin-settings-form");
+    render(<AdminSettingsForm />);
+
+    const input = (await screen.findByLabelText("Requests per person per week")) as HTMLInputElement;
+    expect(input.value).toBe("15");
+    fireEvent.change(input, { target: { value: "20" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await vi.waitFor(() => {
+      const saved = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT" && String(init.body).includes("appUrl"));
+      expect(JSON.parse(String(saved?.[1]?.body)).defaultRequestLimit).toBe(20);
+    });
+  });
+
   it("sends a test email with the form values and toasts the result", async () => {
     const fetchMock = mockServer({ jellyfin: json({ ok: true }), lidarr: json({ ok: true }) }, { smtpHost: "smtp.test", smtpPort: 587, smtpFrom: "a@b.co" });
     const { AdminSettingsForm } = await import("../components/admin-settings-form");
