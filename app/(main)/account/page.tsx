@@ -10,7 +10,8 @@ import { getRuntimeConfig } from "@/lib/settings/store";
 
 const ADMIN_LINKS: { href: Route; label: string }[] = [
   { href: "/admin/requests", label: "Manage Requests" },
-  { href: "/admin/settings", label: "Settings" }
+  { href: "/admin/settings", label: "Settings" },
+  { href: "/admin/people", label: "People" }
 ];
 
 // The phone tab bar's Account tab; on desktop the header already shows the user and sign-out

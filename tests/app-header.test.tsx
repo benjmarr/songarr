@@ -86,4 +86,18 @@ describe("AppHeader", () => {
     expect(account.getAttribute("href")).toBe("/account");
     expect(account.getAttribute("aria-current")).toBe("page");
   });
+
+  it("links admins, and only admins, to the People page", async () => {
+    usePathname.mockReturnValue("/admin/people");
+    const { AppHeader } = await import("../components/app-header");
+
+    render(<AppHeader user={{ username: "benj", role: "ADMIN" }} />);
+    const people = screen.getByRole("link", { name: "People" });
+    expect(people.getAttribute("href")).toBe("/admin/people");
+    expect(people.getAttribute("aria-current")).toBe("page");
+
+    cleanup();
+    render(<AppHeader user={{ username: "benj", role: "USER" }} />);
+    expect(screen.queryByRole("link", { name: "People" })).toBeNull();
+  });
 });

@@ -28,7 +28,8 @@ const baseNavItems: NavItem[] = [
 
 const adminNavItems: NavItem[] = [
   { href: "/admin/requests", label: "Manage Requests" },
-  { href: "/admin/settings", label: "Settings" }
+  { href: "/admin/settings", label: "Settings" },
+  { href: "/admin/people", label: "People" }
 ];
 
 export function AppHeader({ user }: Props) {
@@ -51,6 +52,7 @@ export function AppHeader({ user }: Props) {
     if (href === "/requests") return pathname === "/requests";
     if (href === "/admin/requests") return pathname === "/admin/requests";
     if (href === "/admin/settings") return pathname === "/admin/settings";
+    if (href === "/admin/people") return pathname === "/admin/people";
     return pathname === href;
   };
 
