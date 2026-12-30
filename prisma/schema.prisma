@@ -43,6 +43,15 @@ model User {
   timeLimitUnit     TimeLimitUnit      @default(DAYS)
   artistNotifyMode  ArtistNotifyMode   @default(EVERY_ALBUM)
   pushSubscriptions PushSubscription[]
+  blockedAt         DateTime?
+  requestLimit      Int?
+  requestLimitMode  RequestLimitMode   @default(DEFAULT)
+}
+
+enum RequestLimitMode {
+  DEFAULT
+  CUSTOM
+  UNLIMITED
 }
 
 enum TimeLimitUnit {
@@ -141,6 +150,7 @@ model AppConfig {
   vapidPrivateKeyEncrypted String?
   timeLimitMinHours        Int      @default(6)
   timeLimitMaxDays         Int      @default(30)
+  defaultRequestLimit      Int      @default(15)
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 }

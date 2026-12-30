@@ -25,6 +25,7 @@ export type RuntimeConfig = {
   smtpFrom: string | null;
   timeLimitMinHours: number;
   timeLimitMaxDays: number;
+  defaultRequestLimit: number;
 };
 
 const defaultRuntimeConfig: RuntimeConfig = {
@@ -46,7 +47,8 @@ const defaultRuntimeConfig: RuntimeConfig = {
   smtpPassword: null,
   smtpFrom: null,
   timeLimitMinHours: 6,
-  timeLimitMaxDays: 30
+  timeLimitMaxDays: 30,
+  defaultRequestLimit: 15
 };
 
 const fromAppConfig = async (config: AppConfig): Promise<RuntimeConfig> => {
@@ -81,7 +83,8 @@ const fromAppConfig = async (config: AppConfig): Promise<RuntimeConfig> => {
     smtpPassword,
     smtpFrom: config.smtpFrom,
     timeLimitMinHours: config.timeLimitMinHours,
-    timeLimitMaxDays: config.timeLimitMaxDays
+    timeLimitMaxDays: config.timeLimitMaxDays,
+    defaultRequestLimit: config.defaultRequestLimit
   };
 };
 
@@ -108,7 +111,8 @@ const loadRuntimeConfig = async (): Promise<RuntimeConfig> => {
     smtpPassword: base.smtpPassword,
     smtpFrom: base.smtpFrom,
     timeLimitMinHours: base.timeLimitMinHours,
-    timeLimitMaxDays: base.timeLimitMaxDays
+    timeLimitMaxDays: base.timeLimitMaxDays,
+    defaultRequestLimit: base.defaultRequestLimit
   };
 };
 
@@ -148,6 +152,7 @@ export type UpdateConfigInput = {
   smtpFrom?: string | null;
   timeLimitMinHours?: number;
   timeLimitMaxDays?: number;
+  defaultRequestLimit?: number;
 };
 
 export const updateConfig = async (input: UpdateConfigInput): Promise<RuntimeConfig> => {
@@ -213,6 +218,9 @@ export const updateConfig = async (input: UpdateConfigInput): Promise<RuntimeCon
   }
   if (Object.prototype.hasOwnProperty.call(input, "timeLimitMaxDays")) {
     updateData.timeLimitMaxDays = input.timeLimitMaxDays;
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "defaultRequestLimit")) {
+    updateData.defaultRequestLimit = input.defaultRequestLimit;
   }
   if (Object.prototype.hasOwnProperty.call(input, "smtpPassword")) {
     updateData.smtpPasswordEncrypted = input.smtpPassword

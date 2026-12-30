@@ -30,6 +30,7 @@ const settingsSchema = z.object({
   smtpFrom: z.string().email().nullable().optional(),
   timeLimitMinHours: z.number().int().min(1).optional(),
   timeLimitMaxDays: z.number().int().min(1).optional(),
+  defaultRequestLimit: z.number().int().min(1).optional(),
   testJellyfin: z.boolean().optional(),
   testLidarr: z.boolean().optional(),
   testEmail: z.boolean().optional()
@@ -124,7 +125,7 @@ export async function PUT(req: NextRequest) {
       updateInput.lidarrApiKey = payload.lidarrApiKey;
     }
 
-    for (const key of ["smtpHost", "smtpPort", "smtpUsername", "smtpFrom", "timeLimitMinHours", "timeLimitMaxDays"] as const) {
+    for (const key of ["smtpHost", "smtpPort", "smtpUsername", "smtpFrom", "timeLimitMinHours", "timeLimitMaxDays", "defaultRequestLimit"] as const) {
       if (Object.prototype.hasOwnProperty.call(payload, key)) {
         Object.assign(updateInput, { [key]: payload[key] });
       }

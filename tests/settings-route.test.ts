@@ -70,6 +70,14 @@ describe("settings route", () => {
     expect(mocks.updateConfig).toHaveBeenCalledWith({ timeLimitMinHours: 12, timeLimitMaxDays: 10 });
   });
 
+  it("saves the default request limit and rejects 0", async () => {
+    expect((await put({ defaultRequestLimit: 20 })).status).toBe(200);
+    expect(mocks.updateConfig).toHaveBeenCalledWith({ defaultRequestLimit: 20 });
+    mocks.updateConfig.mockClear();
+    expect((await put({ defaultRequestLimit: 0 })).status).toBe(400);
+    expect(mocks.updateConfig).not.toHaveBeenCalled();
+  });
+
   it("leaves the password out of the update when it is the mask", async () => {
     await put({ smtpHost: "mail.test", smtpPassword: "********" });
     expect(mocks.updateConfig).toHaveBeenCalledWith({ smtpHost: "mail.test" });
