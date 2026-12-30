@@ -40,8 +40,11 @@ const ensureUniqueUsername = async (preferredUsername: string, excludeUserId?: s
 const upsertJellyfinUser = async (input: { userId: string; username: string }) => {
   const existing = await prisma.user.findUnique({
     where: { jellyfinUserId: input.userId },
-    select: { id: true, username: true, role: true }
+    select: { id: true, username: true, role: true, blockedAt: true }
   });
+
+  // Untouched, so "Last sign-in" doesn't move; the caller refuses it
+  if (existing?.blockedAt) return existing;
 
   const username = await ensureUniqueUsername(input.username, existing?.id);
 

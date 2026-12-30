@@ -46,5 +46,6 @@ describe("sign-in of a blocked user", () => {
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "Your account has been blocked" });
     expect(createSession).not.toHaveBeenCalled();
+    expect(db.user.update).not.toHaveBeenCalled();
   });
 });

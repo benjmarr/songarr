@@ -61,7 +61,7 @@ export const assertUnderRequestLimit = async (
 
   const freeIn = formatFreeIn(oldest.getTime() + REQUEST_WINDOW_MS - now.getTime());
   throw Object.assign(
-    new Error(`You've reached your limit of ${limit} requests this week. Your next one is free ${freeIn}.`),
+    new Error(`You've reached your limit of ${limit} ${limit === 1 ? "request" : "requests"} this week. Your next one is free ${freeIn}.`),
     { status: 429 }
   );
 };

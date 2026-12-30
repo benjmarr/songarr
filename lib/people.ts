@@ -40,6 +40,7 @@ export const loadPeople = async (id?: string) => {
     provider: jellyfinUserId ? ("jellyfin" as const) : ("local" as const),
     totalRequests: _count.requests,
     weekRequests: week.get(user.id) ?? 0,
-    signedIn: sessions.length > 0
+    // A sign-in racing a block can leave a session behind
+    signedIn: !user.blockedAt && sessions.length > 0
   }));
 };

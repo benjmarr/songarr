@@ -37,6 +37,12 @@ describe("assertUnderRequestLimit", () => {
   const check = (tx: ReturnType<typeof fakeTx>) =>
     assertUnderRequestLimit(tx as unknown as Prisma.TransactionClient, "u1", 15, now);
 
+  it("says \"request\" when the limit is 1", async () => {
+    await expect(
+      assertUnderRequestLimit(fakeTx(1) as unknown as Prisma.TransactionClient, "u1", 1, now)
+    ).rejects.toThrow("You've reached your limit of 1 request this week.");
+  });
+
   it("refuses at the limit, saying when the next request is free", async () => {
     const tx = fakeTx(15);
 

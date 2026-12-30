@@ -113,6 +113,13 @@ describe("GET /api/people", () => {
   });
 });
 
+describe("GET /api/people, blocked with a leftover session", () => {
+  it("is not shown as signed in", async () => {
+    db.user.findMany.mockResolvedValue([row("ann", { blockedAt: new Date("2026-12-01"), sessions: [{ id: "s1" }] })]);
+    expect((await (await get()).json()).people[0].signedIn).toBe(false);
+  });
+});
+
 describe("PATCH /api/people/[id]", () => {
   it("is for admins only", async () => {
     requireUser.mockResolvedValue({ id: "bob", role: Role.USER });
