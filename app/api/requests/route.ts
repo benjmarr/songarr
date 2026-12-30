@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getRuntimeConfig } from "@/lib/settings/store";
 import { jsonError, jsonOk } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
-import { effectiveRequestLimit, getRequestUsage } from "@/lib/requests/limit";
+import { countedRequestsWhere, effectiveRequestLimit } from "@/lib/requests/limit";
 import {
   createAlbumRequest,
   createArtistRequest,
@@ -75,7 +75,10 @@ export async function GET(req: NextRequest) {
     const config = await getRuntimeConfig();
     const weeklyLimit = effectiveRequestLimit(user, config.defaultRequestLimit);
     const usage = {
-      used: weeklyLimit === null ? 0 : (await getRequestUsage(prisma, user.id)).used,
+      used:
+        weeklyLimit === null
+          ? 0
+          : await prisma.request.count({ where: { requestedById: user.id, ...countedRequestsWhere(new Date()) } }),
       limit: weeklyLimit
     };
 

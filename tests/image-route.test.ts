@@ -417,6 +417,19 @@ describe("GET /api/image", () => {
     await expect(response.json()).resolves.toEqual({ error: "Invalid upstream image response" });
   });
 
+  it.each([
+    ["https://images.example/cover", "image/svg+xml"],
+    ["https://images.example/cover.svg", "application/octet-stream"]
+  ])("refuses SVG images, which can carry scripts (%s, %s)", async (src, type) => {
+    verifySignedImageParams.mockResolvedValue(src);
+    fetchMock.mockResolvedValue(new Response("<svg/>", { status: 200, headers: { "content-type": type } }));
+
+    const { GET } = await import("../app/api/image/route");
+    const response = await GET(new NextRequest("http://localhost:3000/api/image?src=ok&exp=1&sig=ok"));
+
+    expect(response.status).toBe(415);
+  });
+
   it("hides upstream fetch errors from clients", async () => {
     verifySignedImageParams.mockResolvedValue("https://images.example/failure.jpg");
     fetchMock.mockRejectedValue(new Error("socket hang up"));

@@ -112,6 +112,7 @@ describe("GET /api/requests", () => {
     const payload = await (await GET(new NextRequest("http://localhost:3000/api/requests"))).json();
 
     expect(payload.usage).toEqual({ used: 4, limit: 15 });
+    expect(findFirst).not.toHaveBeenCalled();
   });
 
   it("reports usage for an admin with a custom limit", async () => {

@@ -7,6 +7,7 @@ import {
   requireAdmin,
   requireUser
 } from "@/lib/auth/session";
+import { isSetupAdmin } from "@/lib/auth/setup-admin";
 import { prisma } from "@/lib/db/prisma";
 import { jsonError, jsonOk } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
@@ -21,29 +22,13 @@ const resetPasswordSchema = z.object({
   newPassword: z.string().min(8)
 });
 
-const canManageLocalPasswords = async (userId: string): Promise<boolean> => {
-  const [self, bootstrapAdmin] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, passwordHash: true }
-    }),
-    prisma.user.findFirst({
-      where: { role: "ADMIN" },
-      orderBy: { createdAt: "asc" },
-      select: { id: true }
-    })
-  ]);
-
-  return Boolean(self?.passwordHash) && Boolean(bootstrapAdmin?.id === userId);
-};
-
 export async function PUT(req: NextRequest) {
   try {
     const blocked = await validateMutationRequest(req);
     if (blocked) return blocked;
 
     const user = await requireUser(req);
-    const allowed = await canManageLocalPasswords(user.id);
+    const allowed = await isSetupAdmin(user.id);
     if (!allowed) {
       return jsonError("Only the setup local admin can change local passwords", 403);
     }
@@ -100,7 +85,7 @@ export async function POST(req: NextRequest) {
     if (blocked) return blocked;
 
     const actor = await requireAdmin(req);
-    const allowed = await canManageLocalPasswords(actor.id);
+    const allowed = await isSetupAdmin(actor.id);
     if (!allowed) {
       return jsonError("Only the setup local admin can reset local passwords", 403);
     }

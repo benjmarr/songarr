@@ -13,7 +13,7 @@ const { requireUser, db, tx, transaction } = vi.hoisted(() => {
     tx,
     transaction: vi.fn(),
     db: {
-      user: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+      user: { findMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
       session: { deleteMany: vi.fn() },
       request: { groupBy: vi.fn() }
     }
@@ -65,6 +65,7 @@ beforeEach(() => {
   transaction.mockImplementation(async (run: (client: typeof tx) => unknown) => run(tx));
   tx.user.count.mockResolvedValue(1);
   db.user.findUnique.mockResolvedValue({ id: "ann" });
+  db.user.findFirst.mockResolvedValue({ id: "boss", passwordHash: "x" });
   db.user.findMany.mockResolvedValue([row("ann")]);
   db.request.groupBy.mockResolvedValue([]);
 });
@@ -198,9 +199,25 @@ describe("PATCH /api/people/[id]", () => {
     { action: "limit", mode: "CUSTOM" },
     { action: "limit", mode: "CUSTOM", limit: 0 },
     { action: "limit", mode: "CUSTOM", limit: 1.5 },
+    { action: "limit", mode: "CUSTOM", limit: 3_000_000_000 },
     { action: "delete" }
   ])("rejects %o", async (body) => {
     expect((await patch(body)).status).toBe(400);
     expect(db.user.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("the account made at setup", () => {
+  beforeEach(() => db.user.findFirst.mockResolvedValue({ id: "ann", passwordHash: "x" }));
+
+  it.each([{ action: "role", role: Role.USER }, { action: "block" }])("can't be changed by %o", async (body) => {
+    const response = await patch(body);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("The account made at setup can't be made a regular user or blocked");
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("can still get a limit", async () => {
+    expect((await patch({ action: "limit", mode: "UNLIMITED" })).status).toBe(200);
   });
 });

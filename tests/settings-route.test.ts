@@ -25,7 +25,7 @@ vi.mock("@/lib/settings/store", () => ({
   updateConfig: mocks.updateConfig
 }));
 vi.mock("@/lib/db/prisma", () => ({
-  prisma: { user: { findUnique: mocks.findUnique, findFirst: vi.fn(async () => ({ id: "admin1" })) } }
+  prisma: { user: { findUnique: mocks.findUnique, findFirst: vi.fn(async () => ({ id: "admin1", passwordHash: "x" })) } }
 }));
 vi.mock("@/lib/notifications/email", async () => ({
   isEmailConfigured: (c: typeof base) => Boolean(c.smtpHost && c.smtpPort && c.smtpFrom),
@@ -75,6 +75,7 @@ describe("settings route", () => {
     expect(mocks.updateConfig).toHaveBeenCalledWith({ defaultRequestLimit: 20 });
     mocks.updateConfig.mockClear();
     expect((await put({ defaultRequestLimit: 0 })).status).toBe(400);
+    expect((await put({ defaultRequestLimit: 3_000_000_000 })).status).toBe(400);
     expect(mocks.updateConfig).not.toHaveBeenCalled();
   });
 

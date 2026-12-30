@@ -2,6 +2,7 @@ import { Prisma, RequestLimitMode, Role } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth/session";
+import { isSetupAdmin } from "@/lib/auth/setup-admin";
 import { prisma } from "@/lib/db/prisma";
 import { jsonError, jsonOk } from "@/lib/http";
 import { validateMutationRequest } from "@/lib/http/mutation-guard";
@@ -16,7 +17,7 @@ const updateSchema = z.discriminatedUnion("action", [
     .object({
       action: z.literal("limit"),
       mode: z.enum(RequestLimitMode),
-      limit: z.number().int().min(1).optional()
+      limit: z.number().int().min(1).max(10_000).optional()
     })
     .refine((body) => body.mode !== RequestLimitMode.CUSTOM || body.limit !== undefined, {
       message: "Enter a number for a custom limit"
@@ -47,6 +48,9 @@ export async function PATCH(
 
     if (id === admin.id && ["role", "block", "signOut"].includes(body.action)) {
       return jsonError("You can't change your own account here", 400);
+    }
+    if ((body.action === "role" || body.action === "block") && (await isSetupAdmin(id))) {
+      return jsonError("The account made at setup can't be made a regular user or blocked", 400);
     }
     if (!(await prisma.user.findUnique({ where: { id }, select: { id: true } }))) {
       return jsonError("Person not found", 404);
