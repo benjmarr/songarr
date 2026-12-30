@@ -106,7 +106,8 @@ describe("GET /api/people", () => {
       requestLimit: null,
       totalRequests: 9,
       weekRequests: 4,
-      signedIn: true
+      signedIn: true,
+      setupAdmin: false
     });
     expect(body.people[1]).toMatchObject({ provider: "local", signedIn: false, weekRequests: 0 });
     expect(db.user.findMany.mock.calls[0][0].select.sessions.where.expiresAt.gt).toBeInstanceOf(Date);
@@ -202,6 +203,9 @@ describe("PATCH /api/people/[id]", () => {
     { action: "limit", mode: "CUSTOM", limit: 3_000_000_000 },
     { action: "delete" }
   ])("rejects %o", async (body) => {
+    if ("limit" in body && body.limit === 3_000_000_000) {
+      expect((await (await patch(body)).json()).error).toBe("Use 10,000 or fewer");
+    }
     expect((await patch(body)).status).toBe(400);
     expect(db.user.update).not.toHaveBeenCalled();
   });
@@ -215,6 +219,16 @@ describe("the account made at setup", () => {
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe("The account made at setup can't be made a regular user or blocked");
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("isn't the oldest admin when that admin has no local password", async () => {
+    db.user.findFirst.mockResolvedValue({ id: "ann", passwordHash: null });
+    expect((await patch({ action: "block" })).status).toBe(200);
+  });
+
+  it("is marked in the list", async () => {
+    const body = await (await get()).json();
+    expect(body.people[0]).toMatchObject({ id: "ann", setupAdmin: true });
   });
 
   it("can still get a limit", async () => {

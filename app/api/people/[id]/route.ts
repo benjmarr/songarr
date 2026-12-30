@@ -17,7 +17,7 @@ const updateSchema = z.discriminatedUnion("action", [
     .object({
       action: z.literal("limit"),
       mode: z.enum(RequestLimitMode),
-      limit: z.number().int().min(1).max(10_000).optional()
+      limit: z.number().int().min(1).max(10_000, "Use 10,000 or fewer").optional()
     })
     .refine((body) => body.mode !== RequestLimitMode.CUSTOM || body.limit !== undefined, {
       message: "Enter a number for a custom limit"

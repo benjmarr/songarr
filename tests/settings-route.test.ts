@@ -75,7 +75,9 @@ describe("settings route", () => {
     expect(mocks.updateConfig).toHaveBeenCalledWith({ defaultRequestLimit: 20 });
     mocks.updateConfig.mockClear();
     expect((await put({ defaultRequestLimit: 0 })).status).toBe(400);
-    expect((await put({ defaultRequestLimit: 3_000_000_000 })).status).toBe(400);
+    const tooBig = await put({ defaultRequestLimit: 3_000_000_000 });
+    expect(tooBig.status).toBe(400);
+    expect((await tooBig.json()).error).toBe("Use 10,000 or fewer");
     expect(mocks.updateConfig).not.toHaveBeenCalled();
   });
 

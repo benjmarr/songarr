@@ -1,10 +1,11 @@
+import { getSetupAdminId } from "@/lib/auth/setup-admin";
 import { prisma } from "@/lib/db/prisma";
 import { countedRequestsWhere } from "@/lib/requests/limit";
 
 // Everyone, or just `id`
 export const loadPeople = async (id?: string) => {
   const now = new Date();
-  const [users, weekCounts] = await Promise.all([
+  const [users, weekCounts, setupAdminId] = await Promise.all([
     prisma.user.findMany({
       where: { id },
       select: {
@@ -24,7 +25,8 @@ export const loadPeople = async (id?: string) => {
       by: ["requestedById"],
       where: { requestedById: id, ...countedRequestsWhere(now) },
       _count: { _all: true }
-    })
+    }),
+    getSetupAdminId()
   ]);
   const week = new Map(weekCounts.map((row) => [row.requestedById, row._count._all]));
 
@@ -41,6 +43,7 @@ export const loadPeople = async (id?: string) => {
     totalRequests: _count.requests,
     weekRequests: week.get(user.id) ?? 0,
     // A sign-in racing a block can leave a session behind
-    signedIn: !user.blockedAt && sessions.length > 0
+    signedIn: !user.blockedAt && sessions.length > 0,
+    setupAdmin: user.id === setupAdminId
   }));
 };

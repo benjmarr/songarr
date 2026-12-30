@@ -31,7 +31,7 @@ const settingsSchema = z.object({
   smtpFrom: z.string().email().nullable().optional(),
   timeLimitMinHours: z.number().int().min(1).optional(),
   timeLimitMaxDays: z.number().int().min(1).optional(),
-  defaultRequestLimit: z.number().int().min(1).max(10_000).optional(),
+  defaultRequestLimit: z.number().int().min(1).max(10_000, "Use 10,000 or fewer").optional(),
   testJellyfin: z.boolean().optional(),
   testLidarr: z.boolean().optional(),
   testEmail: z.boolean().optional()

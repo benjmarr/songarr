@@ -16,12 +16,14 @@ const base = {
   requestLimit: null,
   totalRequests: 0,
   weekRequests: 0,
-  signedIn: false
+  signedIn: false,
+  setupAdmin: false
 };
 const people = [
   { ...base, id: "me", username: "boss", role: "ADMIN", lastLoginAt: new Date().toISOString(), signedIn: true },
   { ...base, id: "u1", username: "ann", provider: "jellyfin", weekRequests: 3, totalRequests: 9 },
-  { ...base, id: "u2", username: "bob", blockedAt: new Date().toISOString() }
+  { ...base, id: "u2", username: "bob", blockedAt: new Date().toISOString() },
+  { ...base, id: "u3", username: "founder", role: "ADMIN", setupAdmin: true }
 ];
 
 const fetchMock = vi.fn();
@@ -79,6 +81,11 @@ describe("PeopleTable", () => {
     expect(me.queryByRole("combobox")).toBeNull();
     expect(me.queryAllByRole("button")).toHaveLength(0);
     ann.getByText("Limit:");
+
+    const founder = within(await rowOf("founder"));
+    founder.getByRole("button", { name: "Sign out everywhere" });
+    expect(founder.queryByRole("button", { name: "Make user" })).toBeNull();
+    expect(founder.queryByRole("button", { name: "Block" })).toBeNull();
 
     within(await rowOf("bob")).getByText("Blocked");
     within(await rowOf("bob")).getByRole("button", { name: "Unblock" });

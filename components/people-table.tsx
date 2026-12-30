@@ -21,6 +21,7 @@ type Person = {
   totalRequests: number;
   weekRequests: number;
   signedIn: boolean;
+  setupAdmin: boolean;
 };
 
 type Action =
@@ -249,14 +250,17 @@ export function PeopleTable({ currentUserId }: { currentUserId: string }) {
                   <td className={CELL}>
                     {person.id !== currentUserId ? (
                       <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setConfirming({ person, change: "role" })}
-                          className="btn-ghost min-h-9"
-                        >
-                          {person.role === "ADMIN" ? "Make user" : "Make admin"}
-                        </button>
+                        {/* The account made at setup always stays an admin and can't be blocked */}
+                        {person.setupAdmin ? null : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirming({ person, change: "role" })}
+                            className="btn-ghost min-h-9"
+                          >
+                            {person.role === "ADMIN" ? "Make user" : "Make admin"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busy}
@@ -267,18 +271,20 @@ export function PeopleTable({ currentUserId }: { currentUserId: string }) {
                         >
                           Sign out everywhere
                         </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            person.blockedAt
-                              ? void update(person.id, { action: "unblock" }, `${person.username} is unblocked.`)
-                              : setConfirming({ person, change: "block" })
-                          }
-                          className={`btn-ghost min-h-9 ${person.blockedAt ? "" : "!text-danger"}`}
-                        >
-                          {person.blockedAt ? "Unblock" : "Block"}
-                        </button>
+                        {person.setupAdmin ? null : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              person.blockedAt
+                                ? void update(person.id, { action: "unblock" }, `${person.username} is unblocked.`)
+                                : setConfirming({ person, change: "block" })
+                            }
+                            className={`btn-ghost min-h-9 ${person.blockedAt ? "" : "!text-danger"}`}
+                          >
+                            {person.blockedAt ? "Unblock" : "Block"}
+                          </button>
+                        )}
                       </div>
                     ) : null}
                   </td>
