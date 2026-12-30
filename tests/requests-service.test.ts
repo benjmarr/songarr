@@ -463,7 +463,10 @@ describe("request service", () => {
 
     await create(await import("../lib/requests/service"));
 
-    expect(executeRaw).toHaveBeenCalledTimes(1);
+    // release lock, then the per-person lock so different releases can't all pass the limit count
+    expect(executeRaw).toHaveBeenCalledTimes(2);
+    expect(executeRaw.mock.calls[1][1]).toBe("limit:user-1");
+    expect(executeRaw.mock.invocationCallOrder[1]).toBeLessThan(prismaRequest.count.mock.invocationCallOrder[0]);
     expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prismaRequest.findFirst.mock.invocationCallOrder[0]);
     expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(prismaRequest.create.mock.invocationCallOrder[0]);
   });

@@ -376,7 +376,8 @@ export const createArtistRequest = async (input: CreateArtistRequestInput) => {
     if (duplicate) return { duplicate };
 
     const { requestAutoApprove, defaultRequestLimit } = await getRuntimeConfig();
-    // shortcut: two requests sent at the same instant can both pass at N-1, so one person can go 1 over; fine for a handful of users
+    // Per person, because the release lock doesn't stop different releases all passing the count at once
+    await lockRelease(tx, `limit:${input.requestedById}`);
     await assertUnderRequestLimit(tx, input.requestedById, defaultRequestLimit);
     const created = await tx.request.create({
       data: {
@@ -429,7 +430,8 @@ export const createAlbumRequest = async (input: CreateAlbumRequestInput) => {
     if (duplicate) return { duplicate };
 
     const { requestAutoApprove, defaultRequestLimit } = await getRuntimeConfig();
-    // shortcut: two requests sent at the same instant can both pass at N-1, so one person can go 1 over; fine for a handful of users
+    // Per person, because the release lock doesn't stop different releases all passing the count at once
+    await lockRelease(tx, `limit:${input.requestedById}`);
     await assertUnderRequestLimit(tx, input.requestedById, defaultRequestLimit);
     const created = await tx.request.create({
       data: {

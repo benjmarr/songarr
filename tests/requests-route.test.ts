@@ -79,7 +79,8 @@ describe("GET /api/requests", () => {
       ],
       nextCursor: "req-2",
       hasMore: true,
-      jellyfinPublicUrl: null
+      jellyfinPublicUrl: null,
+      usage: { used: 0, limit: null }
     });
   });
 
@@ -113,6 +114,17 @@ describe("GET /api/requests", () => {
     expect(payload.usage).toEqual({ used: 4, limit: 15 });
   });
 
+  it("reports usage for an admin with a custom limit", async () => {
+    requireUser.mockResolvedValue({ id: "admin-1", role: Role.ADMIN, requestLimitMode: "CUSTOM", requestLimit: 5 });
+    findMany.mockResolvedValue([]);
+    count.mockResolvedValueOnce(2);
+
+    const { GET } = await import("../app/api/requests/route");
+    const payload = await (await GET(new NextRequest("http://localhost:3000/api/requests"))).json();
+
+    expect(payload.usage).toEqual({ used: 2, limit: 5 });
+  });
+
   it("still returns requests when sync fails", async () => {
     requireUser.mockResolvedValue({ id: "admin-1", role: Role.ADMIN });
     syncSubmittedAlbumRequestsIfStale.mockRejectedValue(new Error("sync failed"));
@@ -133,8 +145,10 @@ describe("GET /api/requests", () => {
       ],
       nextCursor: null,
       hasMore: false,
-      jellyfinPublicUrl: null
+      jellyfinPublicUrl: null,
+      usage: { used: 0, limit: null }
     });
+    expect(count).not.toHaveBeenCalled();
   });
 
   it("skips request sync when the sync side effect is rate limited", async () => {

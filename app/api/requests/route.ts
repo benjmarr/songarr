@@ -73,12 +73,11 @@ export async function GET(req: NextRequest) {
     const nextCursor = hasMore ? page[page.length - 1]?.id ?? null : null;
 
     const config = await getRuntimeConfig();
-    const usage = user.role === "ADMIN"
-      ? undefined
-      : {
-          used: (await getRequestUsage(prisma, user.id)).used,
-          limit: effectiveRequestLimit(user, config.defaultRequestLimit)
-        };
+    const weeklyLimit = effectiveRequestLimit(user, config.defaultRequestLimit);
+    const usage = {
+      used: weeklyLimit === null ? 0 : (await getRequestUsage(prisma, user.id)).used,
+      limit: weeklyLimit
+    };
 
     return jsonOk({
       requests: page,

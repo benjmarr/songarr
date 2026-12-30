@@ -49,6 +49,16 @@ describe("assertUnderRequestLimit", () => {
     });
   });
 
+  it("when over the limit, waits for enough requests to age out, not just the oldest", async () => {
+    const ages = [6 * DAY + 23 * HOUR, 6 * DAY + 22 * HOUR, 6 * DAY + 20 * HOUR, DAY];
+    const tx = fakeTx(4);
+    tx.request.findFirst.mockImplementation(async ({ skip = 0 }) => ({ createdAt: new Date(now.getTime() - ages[skip]) }));
+
+    await expect(
+      assertUnderRequestLimit(tx as unknown as Prisma.TransactionClient, "u1", 2, now)
+    ).rejects.toThrow("Your next one is free in 4 hours.");
+  });
+
   it("allows the request under the limit", async () => {
     await expect(check(fakeTx(14))).resolves.toBeUndefined();
   });

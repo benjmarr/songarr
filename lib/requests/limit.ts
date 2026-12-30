@@ -25,12 +25,21 @@ export const formatFreeIn = (ms: number) => {
   return new Intl.RelativeTimeFormat("en", { numeric: "always" }).format(Math.ceil(ms / size), unit);
 };
 
-export const getRequestUsage = async (db: Prisma.TransactionClient, userId: string, now = new Date()) => {
+// `oldest` is the request whose expiry frees the next slot: not the very oldest when `used` is over `limit`
+export const getRequestUsage = async (
+  db: Prisma.TransactionClient,
+  userId: string,
+  now = new Date(),
+  limit: number | null = null
+) => {
   const where = { requestedById: userId, ...countedRequestsWhere(now) };
-  const [used, first] = await Promise.all([
-    db.request.count({ where }),
-    db.request.findFirst({ where, orderBy: { createdAt: "asc" }, select: { createdAt: true } })
-  ]);
+  const used = await db.request.count({ where });
+  const first = await db.request.findFirst({
+    where,
+    orderBy: { createdAt: "asc" },
+    skip: limit === null ? 0 : Math.max(0, used - limit),
+    select: { createdAt: true }
+  });
   return { used, oldest: first?.createdAt ?? null };
 };
 
@@ -47,7 +56,7 @@ export const assertUnderRequestLimit = async (
   const limit = user ? effectiveRequestLimit(user, defaultLimit) : null;
   if (limit === null) return;
 
-  const { used, oldest } = await getRequestUsage(tx, userId, now);
+  const { used, oldest } = await getRequestUsage(tx, userId, now, limit);
   if (used < limit || !oldest) return;
 
   const freeIn = formatFreeIn(oldest.getTime() + REQUEST_WINDOW_MS - now.getTime());
