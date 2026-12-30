@@ -74,8 +74,11 @@ describe("PeopleTable", () => {
     me.getByText("Local");
     me.getByText("Signed in");
     me.getByText("today");
-    me.getByRole("option", { name: "Default (no limit)" });
+    me.getByText("Default (no limit)");
+    me.getByText("Limit:");
+    expect(me.queryByRole("combobox")).toBeNull();
     expect(me.queryAllByRole("button")).toHaveLength(0);
+    ann.getByText("Limit:");
 
     within(await rowOf("bob")).getByText("Blocked");
     within(await rowOf("bob")).getByRole("button", { name: "Unblock" });

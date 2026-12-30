@@ -30,6 +30,12 @@ type Action =
 
 const CELL = "block md:table-cell md:px-3 md:py-3 md:align-middle";
 
+const limitText = (person: Person, defaultLimit: number | null) => {
+  if (person.requestLimitMode === "UNLIMITED") return "No limit";
+  if (person.requestLimitMode === "CUSTOM") return `${person.requestLimit} a week`;
+  return person.role === "ADMIN" ? "Default (no limit)" : `Default (${defaultLimit})`;
+};
+
 const confirmCopy = ({ person, change }: { person: Person; change: "role" | "block" }) => {
   if (change === "block") {
     return {
@@ -179,61 +185,66 @@ export function PeopleTable({ currentUserId }: { currentUserId: string }) {
                     <div>{`${person.totalRequests} total`}</div>
                   </td>
                   <td className={CELL}>
-                    <form
-                      className="flex flex-wrap items-center gap-2"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void update(
-                          person.id,
-                          { action: "limit", mode: "CUSTOM", limit: Number(draft ?? person.requestLimit) },
-                          `Limit saved for ${person.username}.`
-                        );
-                      }}
-                    >
-                      <select
-                        aria-label={`Request limit for ${person.username}`}
-                        className="field field-select !w-auto !py-2 !pr-10"
-                        value={mode}
-                        disabled={busy}
-                        onChange={(event) => {
-                          const next = event.target.value as LimitMode;
-                          if (next === "CUSTOM") {
-                            setDrafts((current) => ({ ...current, [person.id]: String(person.requestLimit ?? "") }));
-                            return;
-                          }
-                          setDrafts((current) => ({ ...current, [person.id]: undefined }));
-                          if (next !== person.requestLimitMode) {
-                            void update(person.id, { action: "limit", mode: next }, `Limit saved for ${person.username}.`);
-                          }
+                    <span className="md:hidden">Limit: </span>
+                    {person.id === currentUserId ? (
+                      <span className="text-muted">{limitText(person, defaultLimit)}</span>
+                    ) : (
+                      <form
+                        className="inline-flex flex-wrap items-center gap-2"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void update(
+                            person.id,
+                            { action: "limit", mode: "CUSTOM", limit: Number(draft ?? person.requestLimit) },
+                            `Limit saved for ${person.username}.`
+                          );
                         }}
                       >
-                        <option value="DEFAULT">
-                          {person.role === "ADMIN" ? "Default (no limit)" : `Default (${defaultLimit})`}
-                        </option>
-                        <option value="CUSTOM">Custom…</option>
-                        <option value="UNLIMITED">No limit</option>
-                      </select>
-                      {mode === "CUSTOM" ? (
-                        <>
-                          <input
-                            type="number"
-                            min={1}
-                            step={1}
-                            required
-                            aria-label={`Requests per week for ${person.username}`}
-                            className="field !w-24 !py-2"
-                            value={draft ?? String(person.requestLimit ?? "")}
-                            disabled={busy}
-                            onChange={(event) =>
-                              setDrafts((current) => ({ ...current, [person.id]: event.target.value }))
+                        <select
+                          aria-label={`Request limit for ${person.username}`}
+                          className="field field-select !w-auto !py-2 !pr-10"
+                          value={mode}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const next = event.target.value as LimitMode;
+                            if (next === "CUSTOM") {
+                              setDrafts((current) => ({ ...current, [person.id]: String(person.requestLimit ?? "") }));
+                              return;
                             }
-                          />
-                          <button type="submit" disabled={busy} className="btn-ghost min-h-9">
-                            Save
-                          </button>
-                        </>
-                      ) : null}
-                    </form>
+                            setDrafts((current) => ({ ...current, [person.id]: undefined }));
+                            if (next !== person.requestLimitMode) {
+                              void update(person.id, { action: "limit", mode: next }, `Limit saved for ${person.username}.`);
+                            }
+                          }}
+                        >
+                          <option value="DEFAULT">
+                            {limitText({ ...person, requestLimitMode: "DEFAULT" }, defaultLimit)}
+                          </option>
+                          <option value="CUSTOM">Custom…</option>
+                          <option value="UNLIMITED">No limit</option>
+                        </select>
+                        {mode === "CUSTOM" ? (
+                          <>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              required
+                              aria-label={`Requests per week for ${person.username}`}
+                              className="field !w-24 !py-2"
+                              value={draft ?? String(person.requestLimit ?? "")}
+                              disabled={busy}
+                              onChange={(event) =>
+                                setDrafts((current) => ({ ...current, [person.id]: event.target.value }))
+                              }
+                            />
+                            <button type="submit" disabled={busy} className="btn-ghost min-h-9">
+                              Save
+                            </button>
+                          </>
+                        ) : null}
+                      </form>
+                    )}
                   </td>
                   <td className={CELL}>
                     {person.id !== currentUserId ? (
