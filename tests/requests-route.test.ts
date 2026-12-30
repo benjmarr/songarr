@@ -3,6 +3,8 @@ import { NextRequest } from "next/server";
 import { Role } from "@prisma/client";
 
 const findMany = vi.fn();
+const count = vi.fn().mockResolvedValue(0);
+const findFirst = vi.fn().mockResolvedValue(null);
 const requireUser = vi.fn();
 const syncSubmittedAlbumRequestsIfStale = vi.fn();
 const shouldRunRequestListSync = vi.fn();
@@ -10,7 +12,9 @@ const shouldRunRequestListSync = vi.fn();
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     request: {
-      findMany
+      findMany,
+      count,
+      findFirst
     }
   }
 }));
@@ -34,7 +38,7 @@ describe("GET /api/requests", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     shouldRunRequestListSync.mockResolvedValue(true);
-    getRuntimeConfig.mockResolvedValue({ jellyfinPublicUrl: null });
+    getRuntimeConfig.mockResolvedValue({ jellyfinPublicUrl: null, defaultRequestLimit: 15 });
   });
 
   it("tells the page where Jellyfin links point, for ready requests", async () => {
@@ -98,6 +102,17 @@ describe("GET /api/requests", () => {
     }));
   });
 
+  it("tells a limited person how much of their week is used", async () => {
+    requireUser.mockResolvedValue({ id: "user-1", role: Role.USER, requestLimitMode: "DEFAULT", requestLimit: null });
+    findMany.mockResolvedValue([]);
+    count.mockResolvedValueOnce(4);
+
+    const { GET } = await import("../app/api/requests/route");
+    const payload = await (await GET(new NextRequest("http://localhost:3000/api/requests"))).json();
+
+    expect(payload.usage).toEqual({ used: 4, limit: 15 });
+  });
+
   it("still returns requests when sync fails", async () => {
     requireUser.mockResolvedValue({ id: "admin-1", role: Role.ADMIN });
     syncSubmittedAlbumRequestsIfStale.mockRejectedValue(new Error("sync failed"));
@@ -134,6 +149,6 @@ describe("GET /api/requests", () => {
 
     expect(response.status).toBe(200);
     expect(syncSubmittedAlbumRequestsIfStale).not.toHaveBeenCalled();
-    expect(payload).toEqual({ requests: [], nextCursor: null, hasMore: false, jellyfinPublicUrl: null });
+    expect(payload).toEqual({ requests: [], nextCursor: null, hasMore: false, jellyfinPublicUrl: null, usage: { used: 0, limit: 15 } });
   });
 });

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RequestStatus, RequestType } from "@prisma/client";
 
 const prismaRequest = {
@@ -7,7 +7,12 @@ const prismaRequest = {
   create: vi.fn(),
   update: vi.fn(),
   updateMany: vi.fn(),
-  findUnique: vi.fn()
+  findUnique: vi.fn(),
+  count: vi.fn().mockResolvedValue(0)
+};
+
+const prismaUser = {
+  findUnique: vi.fn().mockResolvedValue({ role: "USER", requestLimitMode: "DEFAULT", requestLimit: null })
 };
 
 const getRuntimeConfig = vi.fn();
@@ -37,7 +42,7 @@ const executeRaw = vi.fn();
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     request: prismaRequest,
-    $transaction: async (fn: (tx: unknown) => unknown) => fn({ request: prismaRequest, $executeRaw: executeRaw })
+    $transaction: async (fn: (tx: unknown) => unknown) => fn({ request: prismaRequest, user: prismaUser, $executeRaw: executeRaw })
   }
 }));
 
@@ -474,6 +479,38 @@ describe("request service", () => {
       where: expect.objectContaining({
         OR: expect.arrayContaining([{ status: RequestStatus.FAILED, stuck: true }])
       })
+    });
+  });
+
+  describe.each([
+    ["album", async (svc: typeof import("../lib/requests/service")) =>
+      svc.createAlbumRequest({ requestedById: "user-1", artistName: "U2", albumTitle: "Boy", foreignAlbumId: "a1" })],
+    ["artist", async (svc: typeof import("../lib/requests/service")) =>
+      svc.createArtistRequest({ requestedById: "user-1", artistName: "U2", foreignArtistId: "x" })]
+  ])("%s request at the weekly limit", (_kind, create) => {
+    beforeEach(() => {
+      prismaRequest.findFirst.mockReset();
+      prismaRequest.count.mockResolvedValue(15);
+      getRuntimeConfig.mockResolvedValue({ requestAutoApprove: false, defaultRequestLimit: 15 });
+    });
+
+    afterEach(() => {
+      prismaRequest.count.mockResolvedValue(0);
+    });
+
+    it("is refused with 429 and creates nothing", async () => {
+      prismaRequest.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ createdAt: new Date() });
+
+      await expect(create(await import("../lib/requests/service"))).rejects.toMatchObject({ status: 429 });
+      expect(prismaRequest.create).not.toHaveBeenCalled();
+    });
+
+    it("still returns an existing duplicate", async () => {
+      prismaRequest.findFirst.mockResolvedValueOnce({ id: "dup" });
+
+      const result = await create(await import("../lib/requests/service"));
+
+      expect(result).toEqual({ request: { id: "dup" }, duplicate: true });
     });
   });
 

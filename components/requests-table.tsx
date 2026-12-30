@@ -52,6 +52,7 @@ type RequestsPayload = {
   nextCursor?: string | null;
   hasMore?: boolean;
   jellyfinPublicUrl?: string | null;
+  usage?: { used: number; limit: number | null };
 };
 
 const REQUEST_ROW_CLASS_NAME =
@@ -81,6 +82,7 @@ export function RequestsTable({ admin = false }: Props) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [jellyfinPublicUrl, setJellyfinPublicUrl] = useState<string | null>(null);
+  const [usage, setUsage] = useState<RequestsPayload["usage"]>();
   const [acting, setActing] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
@@ -113,6 +115,7 @@ export function RequestsTable({ admin = false }: Props) {
     setNextCursor(payload.nextCursor ?? null);
     setHasMore(payload.hasMore ?? false);
     setJellyfinPublicUrl(payload.jellyfinPublicUrl ?? null);
+    setUsage(payload.usage);
     setLoading(false);
   }, [loadPage]);
 
@@ -200,6 +203,10 @@ export function RequestsTable({ admin = false }: Props) {
 
   const phoneItems = items.filter((item) => matchesPhoneFilter(item.status, phoneFilter));
 
+  const usageLine = !admin && typeof usage?.limit === "number" ? (
+    <p className="text-xs text-muted">{usage.used} of {usage.limit} requests this week</p>
+  ) : null;
+
   const desktopCard = (
     <Card className="space-y-6" aria-busy={loading}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -212,6 +219,7 @@ export function RequestsTable({ admin = false }: Props) {
               ? "Review pending requests and approve or reject them."
               : "See your requests and their current status."}
           </p>
+          {usageLine}
         </div>
         <button
           type="button"
@@ -385,6 +393,7 @@ export function RequestsTable({ admin = false }: Props) {
     <>
       <section className="space-y-4 md:hidden" aria-busy={loading}>
         <h1 className="font-brand text-2xl font-semibold tracking-tight">Your requests</h1>
+        {usageLine}
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
           {PHONE_FILTERS.map(({ id, label }) => (
             <button
