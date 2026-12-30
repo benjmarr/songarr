@@ -85,6 +85,13 @@ describe("notifyRequestEvent", () => {
       expect.objectContaining({ connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 })
     );
   });
+  it("sends nothing to a blocked user", async () => {
+    db.user.findUnique.mockResolvedValue({ email: "a@b.c", blockedAt: new Date() });
+    db.pushSubscription.findMany.mockResolvedValue([{ endpoint: "e1", p256dh: "p", auth: "a" }]);
+    await notifyRequestEvent(event);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(sendNotification).not.toHaveBeenCalled();
+  });
   it("skips email without address", async () => {
     db.user.findUnique.mockResolvedValue({ email: null });
     await notifyRequestEvent(event);
